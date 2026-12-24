@@ -4,7 +4,7 @@ import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Plus } from 'lucide-react-native';
 import { NoteField } from '../components/NoteField';
-import { suggestFor, useConfig } from '../config';
+import { learnedTag, suggestFor, useConfig } from '../config';
 import { TagGrid } from '../components/TagGrid';
 import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
@@ -44,7 +44,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
   const [tag, setTag] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const { config } = useConfig();
-  const suggest = suggestFor(config, t.merchant);
+  const suggest = learnedTag(history, t.merchant) ?? suggestFor(config, t.merchant);
 
   const pick = (id: string) => {
     if (!account) return Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});

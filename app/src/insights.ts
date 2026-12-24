@@ -1,5 +1,6 @@
 import type { Account, Txn } from '../modules/tally-capture/src';
 import type { Config } from './config';
+import { mine } from './accounts';
 
 export type Period = 'month' | '30d' | 'all';
 const DAY = 86400000;
@@ -18,7 +19,7 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
   const usable = txns.filter(t => t.tag && (includeMoves || !moves.has(t.tag)));
   const [from, to, pFrom, pTo] = range(p, now, usable);
   const inRange = usable.filter(t => t.ts >= from && t.ts < to);
-  const sum = (xs: Txn[]) => xs.reduce((n, t) => n + (t.share ?? t.amount), 0);
+  const sum = (xs: Txn[]) => xs.reduce((n, t) => n + mine(t), 0);
   const spent = sum(inRange);
   const gross = inRange.reduce((n, t) => n + t.amount, 0);
   const prev = p === 'all' ? null : sum(usable.filter(t => t.ts >= pFrom && t.ts < pTo));
@@ -27,21 +28,25 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
   const nBars = Math.min(days, 30);
   const barStart = startOfDay(now) - (nBars - 1) * DAY;
   const bars = Array.from({ length: nBars }, (_, i) => ({ day: barStart + i * DAY, v: 0 }));
-  usable.forEach(t => { const i = Math.floor((startOfDay(new Date(t.ts)) - barStart) / DAY); if (i >= 0 && i < nBars) bars[i].v += t.share ?? t.amount; });
+  usable.forEach(t => { const i = Math.floor((startOfDay(new Date(t.ts)) - barStart) / DAY); if (i >= 0 && i < nBars) bars[i].v += mine(t); });
 
   const group = <K,>(key: (t: Txn) => K | null, val: (t: Txn) => number) => {
     const m = new Map<K, { v: number; n: number }>();
     inRange.forEach(t => { const k = key(t); if (k == null) return; const e = m.get(k) ?? { v: 0, n: 0 }; e.v += val(t); e.n++; m.set(k, e); });
     return [...m.entries()].map(([k, e]) => ({ key: k, ...e })).sort((a, b) => b.v - a.v);
   };
-  const share = (t: Txn) => t.share ?? t.amount;
+  const share = mine;
   const cats = group(t => t.tag, share);
   const merchants = group(t => (t.merchant && t.merchant !== 'Cash / manual' ? t.merchant : null), share).slice(0, 5);
   const byAccount = group(t => t.account, t => t.amount).map(r => ({ ...r, acct: accounts.find(a => a.id === r.key) }));
   const groups = group(t => (t.group ? t.group : null), t => t.amount).map(r => {
-    const mine = inRange.filter(t => t.group === r.key).reduce((n, t) => n + share(t), 0);
-    return { name: r.key as string, paid: r.v, mine, owed: r.v - mine, n: r.n };
+    const rows = inRange.filter(t => t.group === r.key);
+    const mineSum = rows.reduce((n, t) => n + (t.share ?? t.amount), 0);
+    const open = rows.filter(t => !t.settled && t.amount > (t.share ?? t.amount));
+    const owed = open.reduce((n, t) => n + t.amount - (t.share ?? t.amount), 0);
+    const back = rows.filter(t => t.settled).reduce((n, t) => n + t.amount - (t.share ?? t.amount), 0);
+    return { name: r.key as string, paid: r.v, mine: mineSum, owed, back, openIds: open.map(t => t.id), settledIds: rows.filter(t => t.settled && t.amount > (t.share ?? t.amount)).map(t => t.id), n: r.n };
   });
   const biggest = inRange.reduce<Txn | null>((m, t) => (!m || share(t) > share(m) ? t : m), null);
-  return { count: inRange.length, spent, gross, owed: gross - spent, prev, days, perDay: spent / days, bars, cats, merchants, byAccount, groups, biggest };
+  return { count: inRange.length, spent, gross, owed: groups.reduce((n, g) => n + g.owed, 0), prev, days, perDay: spent / days, bars, cats, merchants, byAccount, groups, biggest };
 }

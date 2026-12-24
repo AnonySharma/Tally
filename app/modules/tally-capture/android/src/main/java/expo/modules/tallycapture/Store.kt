@@ -83,6 +83,35 @@ object Store {
     return false
   }
 
+  /** Sets refund / settled on one payment (the only fields that change after tagging). */
+  @Synchronized fun patch(c: Context, id: String, json: String): Boolean {
+    val p = JSONObject(json)
+    val all = read(c)
+    for (i in 0 until all.length()) {
+      val t = all.getJSONObject(i)
+      if (t.getString("id") == id) {
+        if (p.has("refund")) t.put("refund", p.getDouble("refund").coerceIn(0.0, t.getDouble("amount")))
+        if (p.has("settled")) t.put("settled", p.getBoolean("settled"))
+        write(c, all); changed(c); return true
+      }
+    }
+    return false
+  }
+
+  /** Today's tagged spend (my share less refunds) for the widget. */
+  @Synchronized fun todaySpend(c: Context): Double {
+    val all = read(c)
+    val cal = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+    val start = cal.timeInMillis
+    var sum = 0.0
+    for (i in 0 until all.length()) {
+      val t = all.getJSONObject(i)
+      if (t.isNull("tag") || t.getLong("ts") < start) continue
+      sum += (if (t.has("share") && !t.isNull("share")) t.getDouble("share") else t.getDouble("amount")) - t.optDouble("refund", 0.0)
+    }
+    return sum.coerceAtLeast(0.0)
+  }
+
   /** User-defined categories, groups and merchant hints, as one JSON blob owned by the JS side. */
   @Synchronized fun configJson(c: Context): String = prefs(c).getString("config", "{}") ?: "{}"
   @Synchronized fun saveConfig(c: Context, json: String) { prefs(c).edit().putString("config", JSONObject(json).toString()).apply(); onChange?.invoke() }
@@ -100,6 +129,7 @@ object Store {
 
   private fun changed(c: Context) {
     Notifier.refreshSummary(c, pending(c))
+    TallyWidget.update(c)
     onChange?.invoke()
   }
 }

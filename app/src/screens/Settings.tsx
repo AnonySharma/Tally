@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Archive, Check, Palette, RotateCcw, Smartphone, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, Minus, Moon, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
+import { Archive, Check, Palette, RotateCcw, Smartphone, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, Minus, Moon, PiggyBank, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
 import * as Tally from '../../modules/tally-capture/src';
 import { CategoryForm } from '../components/CategoryForm';
 import { DragList } from '../components/DragList';
 import { ICONS, useConfig, type Cat, type Review, type Section } from '../config';
 import { useStyles, useTheme, type Theme, type ThemePref } from '../theme';
 
-type Page = 'home' | 'nightly' | 'cats' | 'sections' | 'groups' | 'theme' | 'apps';
+type Page = 'home' | 'nightly' | 'cats' | 'sections' | 'groups' | 'budgets' | 'theme' | 'apps';
 type Props = {
   onClose: () => void; onAccounts: () => void; onReview: (r: Review) => void; onPreview: () => void;
   onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>;
@@ -31,8 +31,8 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
     try { const m = await onRestore(); setMsg(m || 'Restore cancelled'); } catch (e: any) { setMsg(`Restore failed: ${e?.message ?? 'unknown error'}`); }
   };
   const r = config.review;
-  const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups', theme: 'Theme', apps: 'Payment apps' }[page];
-  const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.', theme: '', apps: 'Found the way web checkouts do it: every app on this phone that can handle a UPI payment. Tally watches their notifications.' }[page];
+  const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups', budgets: 'Monthly budgets', theme: 'Theme', apps: 'Payment apps' }[page];
+  const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.', budgets: '', theme: '', apps: 'Found the way web checkouts do it: every app on this phone that can handle a UPI payment. Tally watches their notifications.' }[page];
   return (
     <View style={s.wrap}>
       <View style={s.top}>
@@ -56,6 +56,7 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
           <Label>MONEY</Label>
           <Group>
             <Row icon={Wallet} c="#60a5fa" label="Accounts and balances" onPress={onAccounts} />
+            <Row icon={PiggyBank} c="#34d399" label="Monthly budgets" value={`${Object.values(config.budgets).filter(v => v > 0).length || 'None'}`} onPress={() => setPage('budgets')} />
             <Row icon={BarChart3} c="#fb923c" label="Insights" onPress={onInsights} />
             <Row icon={Smartphone} c="#818cf8" label="Payment apps" onPress={() => setPage('apps')} last />
           </Group>
@@ -87,6 +88,7 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
       {page === 'cats' && <Categories />}
       {page === 'sections' && <Sections />}
       {page === 'groups' && <Groups />}
+      {page === 'budgets' && <Budgets />}
     </View>
   );
 }
@@ -306,6 +308,34 @@ function Groups() {
             </View>
           </View>
         </View>)} />
+  );
+}
+
+function Budgets() {
+  const s = useStyles(mk); const t = useTheme();
+  const { config, setConfig } = useConfig();
+  const set = (id: string, v: string) => {
+    const n = Math.round(Number(v.replace(/[^0-9]/g, '')));
+    const b = { ...config.budgets }; if (n > 0) b[id] = n; else delete b[id];
+    setConfig({ ...config, budgets: b });
+  };
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <Text style={s.note}>Set a monthly limit for any category. Tally shows a quick warning when you tag a payment that takes it past 80%.</Text>
+      <View style={s.card}>
+        {config.tags.map((c, i) => {
+          const I = ICONS[c.icon] ?? ICONS.dots;
+          return (
+            <View key={c.id} style={[s.row, i < config.tags.length - 1 && s.rowLine]}>
+              <View style={[s.tile, { backgroundColor: c.color + '26' }]}><I size={18} color={c.color} /></View>
+              <Text style={[s.rowLabel, { flex: 1 }]} numberOfLines={1}>{c.label}</Text>
+              <Text style={s.rowValue}>₹</Text>
+              <TextInput defaultValue={config.budgets[c.id] ? String(config.budgets[c.id]) : ''} onEndEditing={e => set(c.id, e.nativeEvent.text)} keyboardType="number-pad" placeholder="No limit" placeholderTextColor={t.faint} style={{ width: 96, height: 38, borderRadius: 10, paddingHorizontal: 10, backgroundColor: t.fill, color: t.text, fontSize: 15, fontWeight: '700', textAlign: 'right' }} />
+            </View>
+          );
+        })}
+      </View>
+    </ScrollView>
   );
 }
 

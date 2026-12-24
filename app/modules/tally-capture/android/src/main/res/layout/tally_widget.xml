@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/tally_root" android:layout_width="match_parent" android:layout_height="match_parent"
+  android:orientation="horizontal" android:gravity="center_vertical" android:padding="16dp"
+  android:background="@drawable/tally_widget_bg">
+  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TODAY" android:textColor="#8A93A3" android:textSize="11sp" android:letterSpacing="0.15" />
+    <TextView android:id="@+id/tally_spend" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="₹0" android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold" />
+  </LinearLayout>
+  <TextView android:id="@+id/tally_pending" android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:paddingHorizontal="12dp" android:paddingVertical="6dp" android:text="All tagged" android:textColor="#0B1F14" android:textSize="13sp" android:textStyle="bold" />
+</LinearLayout>

@@ -23,6 +23,10 @@
         <action android:name="android.service.notification.NotificationListenerService" />
       </intent-filter>
     </service>
+    <receiver android:name="expo.modules.tallycapture.TallyWidget" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/tally_widget_info" />
+    </receiver>
     <!-- Nightly check alarm + re-arm after reboot/update. -->
     <receiver android:name="expo.modules.tallycapture.ReviewReceiver" android:exported="false" />
     <receiver android:name="expo.modules.tallycapture.BootReceiver" android:exported="true">

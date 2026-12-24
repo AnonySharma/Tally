@@ -5,7 +5,8 @@ import { BarChart3, Check, Plus, Settings } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { BalanceCards } from '../components/BalanceCards';
-import { balanceOf } from '../accounts';
+import { balanceOf, mine } from '../accounts';
+import { budgetRows } from '../budgets';
 import { ICONS, tagIn, useConfig } from '../config';
 import { useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
@@ -18,7 +19,8 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
   const todays = txns.filter(x => x.tag && x.ts >= d0.getTime());
   const todayCount = todays.length;
-  const todaySpent = todays.reduce((n, x) => n + (x.share ?? x.amount), 0);
+  const budgets = budgetRows(txns, config.budgets).slice(0, 4);
+  const todaySpent = todays.reduce((n, x) => n + mine(x), 0);
   return (
     <View style={s.wrap}>
       <FlatList
@@ -35,6 +37,20 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
               </LinearGradient>
             </Animated.View>
             <View style={{ alignSelf: 'stretch', marginTop: 22 }}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} /></View>
+            {budgets.length > 0 && (
+              <View style={s.bud}>
+                <Text style={s.budTitle}>BUDGETS THIS MONTH</Text>
+                {budgets.map(b => {
+                  const tag = tagIn(config, b.tag); const col = b.pct >= 1 ? t.danger : b.pct >= 0.8 ? t.amber : tag?.color ?? t.accent;
+                  return (
+                    <View key={b.tag} style={{ marginTop: 10 }}>
+                      <View style={s.budTop}><Text style={s.budName} numberOfLines={1}>{tag?.label ?? b.tag}</Text><Text style={[s.budVal, { color: col }]}>{rupees(b.spent)} / {rupees(b.limit)}</Text></View>
+                      <View style={s.budTrack}><View style={{ height: 6, borderRadius: 3, width: `${Math.min(100, b.pct * 100)}%`, backgroundColor: col }} /></View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
             {recent.length > 0 && <Text style={s.section}>RECENT · tap to fix a tag</Text>}
           </View>
         }
@@ -60,6 +76,12 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
 }
 
 const mk = (t: Theme) => StyleSheet.create({
+  bud: { alignSelf: 'stretch', marginTop: 18, padding: 16, borderRadius: 20, backgroundColor: t.card, borderWidth: 1, borderColor: t.line },
+  budTitle: { color: t.dim, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4 },
+  budTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  budName: { color: t.text, fontSize: 14, fontWeight: '700', flex: 1 },
+  budVal: { fontSize: 13, fontWeight: '800' },
+  budTrack: { height: 6, borderRadius: 3, backgroundColor: t.fill },
   wrap: { flex: 1 },
   icons: { flexDirection: 'row', gap: 8 },
   ibtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },

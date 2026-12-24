@@ -13,7 +13,7 @@ import { useStyles, useTheme, type Theme } from '../theme';
 const PERIODS: { id: Period; label: string }[] = [{ id: 'month', label: 'This month' }, { id: '30d', label: '30 days' }, { id: 'all', label: 'All time' }];
 const short = (n: number) => (n >= 100000 ? `${(n / 100000).toFixed(1)}L` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(Math.round(n)));
 
-export function Insights({ txns, accounts, onClose }: { txns: Txn[]; accounts: Account[]; onClose: () => void }) {
+export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; accounts: Account[]; onClose: () => void; onSettle: (ids: string[], settled: boolean) => void }) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config } = useConfig();
@@ -87,7 +87,7 @@ export function Insights({ txns, accounts, onClose }: { txns: Txn[]; accounts: A
                     <View style={{ flex: 1 }}>
                       <View style={s.catTop}><Text style={s.catName} numberOfLines={1}>{tag?.label ?? String(c.key)}</Text><Text style={s.catVal}>{rupees(c.v)}</Text></View>
                       <View style={s.track}><View style={[s.fill, { width: `${(c.v / maxCat) * 100}%`, backgroundColor: col }]} /></View>
-                      <Text style={s.catMeta}>{Math.round((c.v / d.spent) * 100)}% · {c.n} payment{c.n > 1 ? 's' : ''}</Text>
+                      <Text style={s.catMeta}>{Math.round((c.v / d.spent) * 100)}% · {c.n} payment{c.n > 1 ? 's' : ''}{period === 'month' && config.budgets[String(c.key)] ? ` · ${Math.round((c.v / config.budgets[String(c.key)]) * 100)}% of ${rupees(config.budgets[String(c.key)])} budget` : ''}</Text>
                     </View>
                   </View>
                 );
@@ -98,11 +98,18 @@ export function Insights({ txns, accounts, onClose }: { txns: Txn[]; accounts: A
             {d.groups.length > 0 && (
               <Animated.View entering={row(3)} style={s.card}>
                 <Text style={s.cardTitle}>Group bills</Text>
-                <Text style={s.cardSub}>{rupees(d.owed)} of what you paid was for others</Text>
+                <Text style={s.cardSub}>{d.owed > 0 ? `${rupees(d.owed)} still to get back from others` : 'Everyone has paid you back'}</Text>
                 {d.groups.map(g => (
                   <View key={g.name} style={s.gRow}>
-                    <View style={{ flex: 1 }}><Text style={s.catName}>{g.name}</Text><Text style={s.catMeta}>You paid {rupees(g.paid)} · your part {rupees(g.mine)}</Text></View>
-                    <Text style={[s.catVal, { color: t.pink }]}>{rupees(g.owed)}</Text>
+                    <View style={{ flex: 1 }}><Text style={s.catName}>{g.name}</Text><Text style={s.catMeta}>You paid {rupees(g.paid)} · your part {rupees(g.mine)}{g.back > 0 ? ` · ${rupees(g.back)} repaid` : ''}</Text></View>
+                    {g.owed > 0 ? (
+                      <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                        <Text style={[s.catVal, { color: t.pink }]}>{rupees(g.owed)}</Text>
+                        <Pressable onPress={() => onSettle(g.openIds, true)} style={[s.chip, { backgroundColor: t.accent }]} accessibilityLabel={`Mark ${g.name} settled`}><Text style={[s.chipText, { color: t.onAccent }]}>Mark settled</Text></Pressable>
+                      </View>
+                    ) : (
+                      <Pressable onPress={() => onSettle(g.settledIds, false)} style={[s.chip, { backgroundColor: t.fill }]} accessibilityLabel={`Undo settled for ${g.name}`}><Text style={[s.chipText, { color: t.mid }]}>Settled · undo</Text></Pressable>
+                    )}
                   </View>
                 ))}
               </Animated.View>
@@ -177,6 +184,8 @@ const mk = (t: Theme) => StyleSheet.create({
   fill: { height: 6, borderRadius: 3 },
   catMeta: { color: t.dim, fontSize: 12, marginTop: 4, fontWeight: '600' },
   more: { color: t.dim, fontSize: 12.5, fontWeight: '700', textAlign: 'center' },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
+  chipText: { fontSize: 12, fontWeight: '800' },
   gRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   rank: { width: 26, color: t.faint, fontWeight: '800', fontSize: 15, textAlign: 'center' },
   foot: { color: t.dim, fontSize: 13, textAlign: 'center', marginTop: 18, fontWeight: '600' },

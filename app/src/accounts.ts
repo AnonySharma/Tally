@@ -1,8 +1,13 @@
 import type { Account, Txn } from '../modules/tally-capture/src';
 
 /** Base balance minus every payment made from the account since the balance was set. (Credits aren't tracked: re-set the balance after salary.) */
+/** What this payment really cost me: my share, less anything refunded. */
+export const mine = (t: Txn) => Math.max(0, (t.share ?? t.amount) - (t.refund ?? 0));
+/** What it took out of the account: the full amount, less refunds and less friends' repaid part of a group bill. */
+export const debit = (t: Txn) => t.amount - (t.refund ?? 0) - (t.settled ? t.amount - (t.share ?? t.amount) : 0);
+
 export const balanceOf = (a: Account, txns: Txn[]) =>
-  a.base - txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + t.amount, 0);
+  a.base - txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + debit(t), 0);
 
 /** Pre-select the account last used for this payment app; one account → always that one. */
 export function guessAccount(app: string, txns: Txn[], accounts: Account[]): string | null {

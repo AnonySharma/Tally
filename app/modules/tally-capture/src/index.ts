@@ -16,6 +16,10 @@ export type Txn = {
   group?: string | null;
   note?: string | null;
   ref?: string;
+  /** Money that came back (refund). Reduces what this payment cost. */
+  refund?: number;
+  /** Friends have paid back the part of a group bill that wasn't mine. */
+  settled?: boolean;
 };
 
 export type Account = { id: string; name: string; kind: 'bank' | 'cash'; base: number; asOf: number };
@@ -39,6 +43,7 @@ interface TallyNative {
   openFullScreenSettings(): void;
   lockScreen(on: boolean): void;
   restoreTxns(json: string): void;
+  patchTxn(id: string, json: string): boolean;
   installedUpi(): string;
   saveToDownloads(name: string, content: string, mime: string): string;
   addListener(event: 'changed', cb: () => void): { remove(): void };
@@ -68,6 +73,7 @@ export const openOverlaySettings = () => native.openOverlaySettings();
 export const openFullScreenSettings = () => native.openFullScreenSettings();
 export const lockScreen = (on: boolean) => native.lockScreen(on);
 export const saveToDownloads = (name: string, content: string, mime: string) => native.saveToDownloads(name, content, mime);
+export const patchTxn = (id: string, p: { refund?: number; settled?: boolean }) => native.patchTxn(id, JSON.stringify(p));
 export const restoreTxns = (t: Txn[]) => native.restoreTxns(JSON.stringify(t));
 export type UpiApp = { pkg: string; label: string; known: boolean };
 export const installedUpi = (): UpiApp[] => JSON.parse(native.installedUpi());

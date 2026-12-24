@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, BackHandler, PermissionsAndroid, Platform, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, PermissionsAndroid, Platform, ToastAndroid, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +18,8 @@ import { Settings } from './src/screens/Settings';
 import { ConfigCtx, parseConfig, type Cat, type Config, type Review } from './src/config';
 import { Intro } from './src/screens/Intro';
 import { Insights } from './src/screens/Insights';
+import { monthSpend } from './src/budgets';
+import { rupees } from './src/format';
 import { ThemeProvider, useTheme } from './src/theme';
 import { AccountsSheet, AddSheet, EditSheet } from './src/screens/Sheets';
 
@@ -108,7 +110,20 @@ function Root() {
     return () => sub.remove();
   }, [wall, settings, insights, intro]);
 
-  const finish = (id: string, tag: string, account: string | null, share: number, x: Extra = {}) => { Tally.classify(id, tag, account, share, x); setTxns(Tally.listTxns()); };
+  const finish = (id: string, tag: string, account: string | null, share: number, x: Extra = {}, refund?: number) => {
+    Tally.classify(id, tag, account, share, x);
+    if (refund != null) Tally.patchTxn(id, { refund });
+    const all = Tally.listTxns(); setTxns(all);
+    // Budget nudge: at 80% and again once it's blown.
+    const limit = config.budgets[tag];
+    if (limit > 0 && Platform.OS === 'android') {
+      const spent = monthSpend(all, tag); const pct = spent / limit;
+      const label = config.tags.find(c => c.id === tag)?.label ?? tag;
+      if (pct >= 1) ToastAndroid.show(`${label}: over budget, ${rupees(spent)} of ${rupees(limit)}`, ToastAndroid.LONG);
+      else if (pct >= 0.8) ToastAndroid.show(`${label}: ${Math.round(pct * 100)}% of ${rupees(limit)} used this month`, ToastAndroid.LONG);
+    }
+  };
+  const settle = (ids: string[], settled: boolean) => { ids.forEach(i => Tally.patchTxn(i, { settled })); setTxns(Tally.listTxns()); };
   const saveAccounts = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); setEditingAccounts(false); };
   const setBalance = (id: string, balance: number) => saveAccountsQuiet(accounts.map(a => (a.id === id ? { ...a, base: balance, asOf: Date.now() } : a)));
   const saveAccountsQuiet = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); };
@@ -149,7 +164,7 @@ function Root() {
         ) : nightlyDue ? (
           <Nightly onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => setAdding(true)} onDone={finishNightly} />
         ) : insights ? (
-          <Insights txns={txns} accounts={accounts} onClose={() => setInsights(false)} />
+          <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={() => setInsights(false)} />
         ) : settings ? (
           <Settings onRestore={restore} onIntro={() => setIntro(true)} onInsights={() => { setSettings(false); setInsights(true); }} onClose={() => setSettings(false)} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => { setSettings(false); setPreview(true); }} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
         ) : (
@@ -159,7 +174,7 @@ function Root() {
       <AddSheet visible={adding} accounts={accounts} history={txns} onClose={() => setAdding(false)}
         onSave={(amount, t, account, share, x) => { Tally.addManual(amount, t, account, share, x); setTxns(Tally.listTxns()); setAdding(false); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }} />
       <EditSheet txn={editing} accounts={accounts} onClose={() => setEditing(null)}
-        onPick={(t, account, note) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group }); setEditing(null); }} />
+        onPick={(t, account, note, refund) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group }, refund); setEditing(null); }} />
       <AccountsSheet visible={editingAccounts} accounts={accounts} onClose={() => setEditingAccounts(false)} onSave={saveAccounts} />
     </Shell>
     </ConfigCtx.Provider>

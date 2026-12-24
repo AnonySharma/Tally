@@ -1,0 +1,39 @@
+package expo.modules.tallycapture
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.widget.RemoteViews
+import java.text.NumberFormat
+import java.util.Locale
+
+/** Home-screen widget: today's spend and how many payments still need a tag. Tap opens the app. */
+class TallyWidget : AppWidgetProvider() {
+  override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+    ids.forEach { mgr.updateAppWidget(it, build(context)) }
+  }
+
+  companion object {
+    fun build(c: Context): RemoteViews {
+      val pending = Store.pending(c)
+      val spend = NumberFormat.getIntegerInstance(Locale("en", "IN")).format(Math.round(Store.todaySpend(c)))
+      val v = RemoteViews(c.packageName, R.layout.tally_widget)
+      v.setTextViewText(R.id.tally_spend, "₹$spend")
+      v.setTextViewText(R.id.tally_pending, if (pending == 0) "✓ All tagged" else "$pending to tag")
+      v.setInt(R.id.tally_pending, "setBackgroundResource", if (pending == 0) R.drawable.tally_pill_ok else R.drawable.tally_pill_warn)
+      val open = c.packageManager.getLaunchIntentForPackage(c.packageName)
+      if (open != null) v.setOnClickPendingIntent(R.id.tally_root, PendingIntent.getActivity(c, 7, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+      return v
+    }
+
+    fun update(c: Context) {
+      try {
+        val mgr = AppWidgetManager.getInstance(c)
+        val ids = mgr.getAppWidgetIds(ComponentName(c, TallyWidget::class.java))
+        if (ids.isNotEmpty()) mgr.updateAppWidget(ids, build(c))
+      } catch (_: Throwable) {}
+    }
+  }
+}

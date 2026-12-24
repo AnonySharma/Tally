@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { NoteField } from '../components/NoteField';
 import { Sheet } from '../components/Sheet';
 import { TagGrid } from '../components/TagGrid';
@@ -59,11 +59,13 @@ export function AddSheet({ visible, accounts, history, onClose, onSave }: {
   );
 }
 
-export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null; accounts: Account[]; onClose: () => void; onPick: (tag: string, account: string | null, note: string) => void }) {
+export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null; accounts: Account[]; onClose: () => void; onPick: (tag: string, account: string | null, note: string, refund: number) => void }) {
   const s = useStyles(mk);
+  const th = useTheme();
   const [account, setAccount] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  useEffect(() => { setAccount(txn?.account ?? null); setNote(txn?.note ?? ''); }, [txn?.id]);
+  const [refund, setRefund] = useState('');
+  useEffect(() => { setAccount(txn?.account ?? null); setNote(txn?.note ?? ''); setRefund(txn?.refund ? String(txn.refund) : ''); }, [txn?.id]);
   return (
     <Sheet visible={!!txn} onClose={onClose}>
       {txn && (
@@ -73,8 +75,12 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
           <Text style={s.merchant}>{txn.merchant}{txn.share != null && txn.share < txn.amount ? ` · your share ${rupees(txn.share)}` : ''}</Text>
           <AccountRow accounts={accounts} value={account} onChange={setAccount} />
           <NoteField key={txn.id} value={note} onChange={setNote} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+            <Text style={[s.merchant, { marginTop: 0 }]}>Money back (refund) ₹</Text>
+            <TextInput value={refund} onChangeText={v => setRefund(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={th.faint} style={{ flex: 1, height: 38, borderRadius: 12, paddingHorizontal: 12, backgroundColor: th.fill, color: th.text, fontSize: 15, fontWeight: '700' }} />
+          </View>
           <Pressable style={{ height: 10 }} />
-          <TagGrid compact maxHeight={280} selected={txn.tag} onPick={t => onPick(t, account, note)} />
+          <TagGrid compact maxHeight={280} selected={txn.tag} onPick={t => onPick(t, account, note, Math.min(txn.amount, Number(refund) || 0))} />
         </>
       )}
     </Sheet>

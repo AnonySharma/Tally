@@ -1,4 +1,5 @@
 import React, { createContext, useContext } from 'react';
+import type { Txn } from '../modules/tally-capture/src';
 import {
   Armchair, ArrowLeftRight, Banknote, BedDouble, Beer, Bike, Briefcase, Building2, Car, CarTaxiFront, ChefHat, Cigarette, Coffee, Cookie,
   CreditCard, Droplets, Dumbbell, Ellipsis, FileText, Film, Flame, Fuel, Gamepad2, Gift, Glasses, GraduationCap, Globe, HeartHandshake,
@@ -11,7 +12,7 @@ export type Cat = { id: string; label: string; icon: string; color: string };
 export type Hint = { contains: string; tag: string };
 export type Section = { id: string; name: string; tags: string[] };
 export type Review = { on: boolean; hour: number; minute: number; takeover: boolean; doneDay: string };
-export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean };
+export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean; /** Monthly limit per category id, in rupees. */ budgets: Record<string, number> };
 
 /** Icon keys are what the NotebookLM prompt is allowed to return. */
 export const ICONS: Record<string, LucideIcon> = {
@@ -473,7 +474,7 @@ export const DEFAULT_SECTIONS: Section[] = [
  }
 ];
 export const DEFAULT_REVIEW: Review = { on: false, hour: 22, minute: 30, takeover: true, doneDay: '' };
-export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false };
+export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {} };
 
 export function parseConfig(json: string): Config {
   let c: Partial<Config> = {};
@@ -487,7 +488,18 @@ export function parseConfig(json: string): Config {
     theme: c.theme === 'light' || c.theme === 'auto' ? c.theme : 'dark',
     // Anyone with saved data from before the intro existed has already learned the app.
     introSeen: c.introSeen ?? !fresh,
+    budgets: c.budgets && typeof c.budgets === 'object' ? c.budgets : {},
   };
+}
+
+/** Remembers how I tagged this merchant before: the most frequent tag, newest wins a tie. */
+export function learnedTag(history: Txn[], merchant: string): string | null {
+  const key = (m: string) => m.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const k = key(merchant);
+  if (!k || merchant === 'Cash / manual') return null;
+  const n = new Map<string, { c: number; last: number }>();
+  history.forEach(h => { if (h.tag && key(h.merchant) === k) { const e = n.get(h.tag) ?? { c: 0, last: 0 }; e.c++; e.last = Math.max(e.last, h.ts); n.set(h.tag, e); } });
+  return [...n.entries()].sort((a, b) => b[1].c - a[1].c || b[1].last - a[1].last)[0]?.[0] ?? null;
 }
 
 export const suggestFor = (cfg: Config, merchant: string): string | null =>
