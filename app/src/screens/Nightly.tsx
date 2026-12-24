@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Moon, Plus } from 'lucide-react-native';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { BalanceCards } from '../components/BalanceCards';
+import { BalanceCards, useKeyboardReveal } from '../components/BalanceCards';
 import { mine } from '../accounts';
 import { ICONS, moveTags, tagIn, useConfig } from '../config';
 import { ago, rupees } from '../format';
@@ -24,15 +24,17 @@ export function Nightly({ today, txns, accounts, preview, onEdit, onAdd, onDone,
   const sample = !!preview && today.length === 0;
   if (sample) today = sampleDay(config.tags.filter(t => !moves.has(t.id)).map(t => t.id));
   const spent = today.filter(t => !t.tag || !moves.has(t.tag)).reduce((n, t) => n + mine(t), 0);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const kb = useKeyboardReveal(y => scroll.current?.scrollTo({ y, animated: true }));
   return (
-    <View style={s.wrap}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
+    <View ref={kb.box} collapsable={false} style={s.wrap}>
+      <ScrollView ref={scroll} onScroll={kb.onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 130 + kb.pad }} showsVerticalScrollIndicator={false}>
         <Slip style={s.slip}><Summary count={today.length} spent={spent} preview={preview} /></Slip>
         <Slip style={s.slip}>
           <Cap>Does a balance look off?</Cap>
           <Text style={s.hint}>Tap the pencil and set what your bank app shows.</Text>
           <Rule style={{ marginVertical: 10 }} />
-          <BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} showTotal={false} />
+          <BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} showTotal={false} onEditStart={kb.reveal} />
         </Slip>
         <Pressable onPress={onAdd} style={s.add} accessibilityRole="button" accessibilityLabel="Add a cash or missed spend">
           <Plus size={18} color={th.link} strokeWidth={2.6} /><Text style={s.addText}>Cash or missed spend</Text>

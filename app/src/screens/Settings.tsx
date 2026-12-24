@@ -102,7 +102,7 @@ function HomeList({ go, onAccounts, onInsights, run, restoreTap, sure, setMsg }:
       <Row icon={Archive} label="Full backup" value="JSON" onPress={() => run('backup')} />
       <Row icon={RotateCcw} label={sure ? 'Tap again to replace everything' : 'Restore from backup'} onPress={restoreTap} last />
       <Label>Privacy</Label>
-      <Row icon={EyeOff} label="Hide balances" sub="Account balances start hidden. Tap the eye to show them" right={<Toggle value={config.hideBalances} onChange={on => setConfig({ ...config, hideBalances: on })} label="Hide balances" />} />
+      <Row icon={EyeOff} label="Hide balances" sub="Balances are hidden each time you open the app. Tap the eye to show them" right={<Toggle value={config.hideBalances} onChange={on => setConfig({ ...config, hideBalances: on })} label="Hide balances" />} />
       <Row icon={LockIcon} label="App lock" sub="Fingerprint, face or phone PIN to open Tally" right={<Toggle value={config.lock} onChange={setLock} label="App lock" />} last />
       <Label>Appearance</Label>
       <Row icon={Palette} label="Theme" value={config.theme === 'auto' ? 'Auto' : config.theme === 'dark' ? 'Dark' : 'Light'} onPress={() => go('theme')} last />

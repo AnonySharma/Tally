@@ -4,7 +4,7 @@ import { BarChart3, ChevronRight, History, Plus, Settings, X } from 'lucide-reac
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { BalanceCards } from '../components/BalanceCards';
+import { BalanceCards, useKeyboardReveal } from '../components/BalanceCards';
 import { PaymentRow } from '../components/PaymentRow';
 import { mine } from '../accounts';
 import { budgetRows } from '../budgets';
@@ -104,12 +104,18 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
     return () => sub.remove();
   }, [menu]);
 
+  const flat = useRef<FlatList<Txn>>(null);
+  const kb = useKeyboardReveal(y => flat.current?.scrollToOffset({ offset: y, animated: true }));
+
   return (
-    <View style={s.wrap}>
+    <View ref={kb.box} collapsable={false} style={s.wrap}>
       <FlatList
+        ref={flat}
+        onScroll={kb.onScroll}
+        scrollEventThrottle={16}
         data={earlier}
         keyExtractor={x => x.id}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 130 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 130 + kb.pad }}
         ListHeaderComponent={
           <View>
             <View style={s.bar}>
@@ -122,7 +128,7 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
             </View>
             <Slip style={s.slip}><TodayBill todays={todays} onEdit={onEdit} /></Slip>
             {bill && <Slip style={s.slip}><BillLink label={bill.label} spent={bill.spent} onPress={onSummary} /></Slip>}
-            <Slip style={s.slip}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} /></Slip>
+            <Slip style={s.slip}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} onEditStart={kb.reveal} /></Slip>
             {rows.length > 0 && <Slip style={s.slip}><BudgetsBill rows={rows} /></Slip>}
             {earlier.length > 0 && <Cap style={s.section}>Earlier · tap to fix a tag</Cap>}
           </View>

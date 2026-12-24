@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Keyboard, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+
+type ViewRef = React.ComponentRef<typeof View>;
 import { Text, TextInput } from '../ui';
 import Animated, { FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Check, Eye, EyeOff, X } from 'lucide-react-native';
@@ -11,7 +13,42 @@ import { rupees } from '../format';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Badge } from './AccountsEditor';
 
-type Props = { accounts: Account[]; txns: Txn[]; onUpdate: (id: string, balance: number) => void; showTotal?: boolean };
+type Props = { accounts: Account[]; txns: Txn[]; onUpdate: (id: string, balance: number) => void; showTotal?: boolean; onEditStart?: (row: ViewRef) => void };
+
+/**
+ * Keeps a row that is being edited above the keyboard. `box` goes on the view that holds the scroller, `onScroll` tracks the
+ * offset, and `reveal` scrolls just far enough once the keyboard is up.
+ */
+export function useKeyboardReveal(scrollTo: (y: number) => void) {
+  const box = useRef<ViewRef>(null);
+  const off = useRef(0);
+  const kbTop = useRef<number | null>(null);
+  // Extra room under the list while the keyboard is up, so the last rows can scroll clear of it.
+  const [pad, setPad] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', e => { kbTop.current = e.endCoordinates.screenY; setPad(e.endCoordinates.height); });
+    const hide = Keyboard.addListener('keyboardDidHide', () => { kbTop.current = null; setPad(0); });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { off.current = e.nativeEvent.contentOffset.y; };
+  const run = (row: ViewRef) => {
+    box.current?.measureInWindow((_x, by, _w, bh) => {
+      row.measureInWindow((_x2, ry, _w2, rh) => {
+        // The window does not shrink for the keyboard here, so its top edge is the real floor.
+        const floor = Math.min(by + bh, kbTop.current ?? Infinity);
+        const over = ry + rh + 16 - floor;
+        if (over > 0) scrollTo(off.current + over);
+      });
+    });
+  };
+  const reveal = (row: ViewRef) => {
+    // Wait a beat after the keyboard shows so the extra padding has laid out and the scroll is not clamped.
+    if (kbTop.current != null) { setTimeout(() => run(row), 120); return; }
+    const sub = Keyboard.addListener('keyboardDidShow', e => { kbTop.current = e.endCoordinates.screenY; sub.remove(); setTimeout(() => run(row), 120); });
+    setTimeout(() => sub.remove(), 2500);
+  };
+  return { box, onScroll, reveal, pad };
+}
 
 const MASK = '₹ ••••••';
 
@@ -40,11 +77,17 @@ function Figure({ shown, text, style, ...rest }: { shown: boolean; text: string;
 }
 
 /** One card per account: name on the left, live balance on the right (tap it to correct it), and an eye to show or hide it. */
-export function BalanceCards({ accounts, txns, onUpdate, showTotal = true }: Props) {
+export function BalanceCards({ accounts, txns, onUpdate, showTotal = true, onEditStart }: Props) {
   const s = useStyles(mk);
   const { config } = useConfig();
   const [all, setAll] = useState(!config.hideBalances);
   const [some, setSome] = useState<Set<string>>(new Set());
+  // Leaving the app hides everything again, so a balance shown a moment ago is not still on screen when it is opened later.
+  useEffect(() => {
+    if (!config.hideBalances) return;
+    const sub = AppState.addEventListener('change', st => { if (st === 'background') { setAll(false); setSome(new Set()); } });
+    return () => sub.remove();
+  }, [config.hideBalances]);
   const total = accounts.reduce((n, a) => n + balanceOf(a, txns), 0);
   const toggleAll = () => { Haptics.selectionAsync().catch(() => {}); setAll(!all); setSome(new Set()); };
   const toggleOne = (id: string) => {
@@ -68,19 +111,20 @@ export function BalanceCards({ accounts, txns, onUpdate, showTotal = true }: Pro
         </View>
       )}
       <View>
-        {accounts.map((a, i) => <Card key={a.id} a={a} bal={balanceOf(a, txns)} shown={shownOf(a.id)} onEye={() => toggleOne(a.id)} onUpdate={onUpdate} />)}
+        {accounts.map((a, i) => <Card key={a.id} a={a} bal={balanceOf(a, txns)} shown={shownOf(a.id)} onEye={() => toggleOne(a.id)} onUpdate={onUpdate} onEditStart={onEditStart} />)}
       </View>
     </View>
   );
 }
 
-function Card({ a, bal, shown, onEye, onUpdate }: { a: Account; bal: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate'] }) {
+function Card({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate']; onEditStart?: Props['onEditStart'] }) {
   const s = useStyles(mk);
+  const row = useRef<ViewRef>(null);
   const t = useTheme();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   // A hidden balance stays hidden while it is being corrected: the box starts empty rather than leaking the figure.
-  const open = () => { setText(shown ? String(Math.round(bal * 100) / 100) : ''); setEditing(true); };
+  const open = () => { setText(shown ? String(Math.round(bal * 100) / 100) : ''); setEditing(true); if (row.current) onEditStart?.(row.current); };
   const save = () => {
     const n = Number(text.replace(/[^0-9.\-]/g, ''));
     if (Number.isFinite(n) && text.trim()) { onUpdate(a.id, Math.round(n * 100) / 100); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }
@@ -88,7 +132,7 @@ function Card({ a, bal, shown, onEye, onUpdate }: { a: Account; bal: number; sho
   };
   return (
     <Animated.View entering={FadeIn.duration(180)}>
-      <View style={s.card}>
+      <View ref={row} collapsable={false} style={s.card}>
         <Badge name={a.name} kind={a.kind} size={36} />
         <View style={{ flex: 1 }}>
           <Text style={s.name} numberOfLines={1}>{a.name}</Text>
