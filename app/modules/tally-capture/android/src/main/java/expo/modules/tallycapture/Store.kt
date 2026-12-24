@@ -122,6 +122,20 @@ object Store {
   /** Restore: replaces the ledger with a backup's rows. */
   @Synchronized fun replaceTxns(c: Context, json: String) { write(c, JSONArray(json)); changed(c) }
 
+  /** Deletes payments by id (History's delete). Returns how many were removed. Balances are derived from the ledger, so they follow. */
+  @Synchronized fun delete(c: Context, idsJson: String): Int {
+    val ids = JSONArray(idsJson).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+    val all = read(c)
+    val keep = JSONArray()
+    var gone = 0
+    for (i in 0 until all.length()) {
+      val t = all.getJSONObject(i)
+      if (t.getString("id") in ids) { Notifier.cancel(c, t.getString("id")); gone++ } else keep.put(t)
+    }
+    if (gone > 0) { write(c, keep); changed(c) }
+    return gone
+  }
+
   @Synchronized fun pending(c: Context): Int {
     val all = read(c)
     return (0 until all.length()).count { all.getJSONObject(it).isNull("tag") }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { X } from 'lucide-react-native';
 import { NoteField } from '../components/NoteField';
@@ -16,9 +16,12 @@ import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Btn, Cap, IconBtn, Rule, Text, TextInput } from '../ui';
 
 /**
- * A manual payment: amount, NEXT, then one scroll of details (title, section + category, paid from, optional split and note)
- * with SAVE pinned underneath. SAVE says what is still missing instead of guessing it: the category is always picked by hand.
+ * A manual payment: amount, NEXT, then one scroll of details with SAVE pinned underneath.
+ * Everything is anchored to the bottom edge so the thumb never has to reach the top of the screen:
+ * the keypad and NEXT sit on the bottom, and in the details the category grid is the lowest block, with Paid from above it
+ * and the rarely-used title, group toggle and note highest up. SAVE says what is still missing instead of guessing it.
  */
+const ADD_HEIGHT = 0.78;
 export function AddSheet({ visible, preset, accounts, history, onClose, onSave }: {
   visible: boolean; /** Section id from the FAB long-press: opens on that section with its "Other" selected (still changeable). */ preset?: string | null;
   accounts: Account[]; history: Txn[]; onClose: () => void;
@@ -26,7 +29,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
 }) {
   const s = useStyles(mk);
   const t = useTheme();
-  const { config } = useConfig();
+  const { config, setConfig } = useConfig();
   const [v, setV] = useState('');
   const [step, setStep] = useState<'amount' | 'details' | 'split'>('amount');
   const [account, setAccount] = useState<string | null>(null);
@@ -35,6 +38,8 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   const [tab, setTab] = useState<string | undefined>(undefined);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const atEnd = useRef(false);
   const section = config.sections.find(x => x.id === preset);
   useEffect(() => {
     if (!visible) return;
@@ -47,31 +52,44 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   const name = title.trim();
   const suggest = useMemo(() => (name.length > 1 ? learnedTag(history, name) ?? suggestFor(config, name) : null), [name, history, config]);
   const missing = !tag ? 'Pick a category' : !account ? 'Pick an account' : null;
-  const save = (share: number, grp?: string | null) => onSave(amount, tag, account!, share, { note: note.trim() || undefined, group: grp ?? undefined }, name || undefined);
+  const save = (share: number, grp?: string | null, people?: number | null) => {
+    // An equal split remembers its head-count, for that group and as the last one used.
+    if (people) setConfig({ ...config, groupPeople: { ...config.groupPeople, ...(grp ? { [grp]: people } : {}), '': people } });
+    onSave(amount, tag, account!, share, { note: note.trim() || undefined, group: grp ?? undefined }, name || undefined);
+  };
+  // The details open scrolled to the bottom, where the category grid is. Later growth (switching tabs) leaves the scroll alone.
+  useEffect(() => { atEnd.current = false; }, [step, visible]);
+  const settle = () => { if (!atEnd.current) { atEnd.current = true; scroll.current?.scrollToEnd({ animated: false }); } };
   const head = (
     <View style={s.head}>
       <View style={{ flex: 1 }}>
         <Cap>New payment</Cap>
         {section && <Text style={s.preset} numberOfLines={1}>{section.name}</Text>}
       </View>
-      <IconBtn icon={X} label="Close" onPress={onClose} />
+      <IconBtn icon={X} size={44} label="Close" onPress={onClose} />
     </View>
   );
+  // Short content hugs the bottom; on a small screen it scrolls instead of being cut off.
+  const bottom = { flexGrow: 1, justifyContent: 'flex-end' } as const;
   return (
-    <Sheet visible={visible} onClose={onClose} tall>
+    <Sheet visible={visible} onClose={onClose} tall={ADD_HEIGHT}>
       {step === 'split' ? (
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <SplitPanel amount={amount} onBack={() => setStep('details')} onDone={(share, grp) => save(share, grp)} />
-        </ScrollView>
+        <View style={{ flex: 1 }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={bottom} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <SplitPanel amount={amount} onBack={() => setStep('details')} onDone={(share, grp, people) => save(share, grp, people)} />
+          </ScrollView>
+        </View>
       ) : step === 'amount' ? (
         <View style={{ flex: 1 }}>
           {head}
-          <View style={s.big}>
-            <Text style={[s.amount, !amount && { color: t.faint }]} accessibilityLabel={amount ? `Amount ${v} rupees` : 'Amount, nothing entered yet'}>{v ? '₹' + v : '₹0'}</Text>
-          </View>
-          <Rule double style={{ marginBottom: 12 }} />
-          <Keypad onKey={k => setV(p => pressKey(p, k))} />
-          <Btn label="Next" disabled={!amount} onPress={() => setStep('details')} hint="Then add a title and pick a category" style={{ marginTop: 12 }} />
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={bottom} showsVerticalScrollIndicator={false}>
+            <View style={s.big}>
+              <Text style={[s.amount, !amount && { color: t.faint }]} accessibilityLabel={amount ? `Amount ${v} rupees` : 'Amount, nothing entered yet'}>{v ? '₹' + v : '₹0'}</Text>
+            </View>
+            <Rule double style={{ marginBottom: 12 }} />
+            <Keypad onKey={k => setV(p => pressKey(p, k))} />
+            <Btn label="Next" disabled={!amount} onPress={() => setStep('details')} hint="Then add a title and pick a category" style={{ marginTop: 12 }} />
+          </ScrollView>
         </View>
       ) : (
         <View style={{ flex: 1 }}>
@@ -80,16 +98,16 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
             <Text style={s.amountSm}>{rupees(amount)}</Text><Text style={s.edit}>Edit</Text>
           </Pressable>
           <Rule style={{ marginBottom: 4 }} />
-          <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+          <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+            contentContainerStyle={[bottom, { paddingBottom: 8 }]} onContentSizeChange={settle}>
             <Cap style={s.label}>Title</Cap>
             <TextInput value={title} onChangeText={setTitle} placeholder="Who or what? (optional)" placeholderTextColor={t.faint} maxLength={40} style={s.input} accessibilityLabel="Title, optional" returnKeyType="done" />
+            <GroupToggle value={group} onChange={setGroup} />
+            <NoteField value={note} onChange={setNote} />
             <Cap style={s.label}>Paid from</Cap>
             <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
             <Cap style={s.label}>Category{suggest ? '  ✦ remembered' : ''}</Cap>
-            <TagGrid compact selected={tag || null} suggest={suggest} tab={tab} onTab={setTab} onPick={setTag} />
-            <View style={{ height: 6 }} />
-            <GroupToggle value={group} onChange={setGroup} />
-            <NoteField value={note} onChange={setNote} />
+            <TagGrid compact maxHeight={236} selected={tag || null} suggest={suggest} tab={tab} onTab={setTab} onPick={setTag} />
           </ScrollView>
           <Rule style={{ marginVertical: 6 }} />
           <Btn label={missing ? missing : group ? 'Your share' : `Save ${rupees(amount)}`} disabled={!!missing} onPress={() => (group ? setStep('split') : save(amount))}
@@ -100,6 +118,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   );
 }
 
+/** Change a payment's tag. Content-sized and anchored to the bottom: the category grid (the common change) is the lowest block, Paid from sits above it. */
 export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null; accounts: Account[]; onClose: () => void; onPick: (tag: string, account: string | null, note: string, refund: number) => void }) {
   const s = useStyles(mk);
   const th = useTheme();
@@ -110,23 +129,25 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
   return (
     <Sheet visible={!!txn} onClose={onClose}>
       {txn && (
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
-          <View style={s.head}><Cap style={{ flex: 1 }}>Change tag</Cap><IconBtn icon={X} label="Close" onPress={onClose} /></View>
+        <View style={{ flexShrink: 1 }}>
+          <View style={s.head}><Cap style={{ flex: 1 }}>Change tag</Cap><IconBtn icon={X} size={44} label="Close" onPress={onClose} /></View>
           <Text style={s.amountSm}>{rupees(txn.amount)}</Text>
           <Text style={s.sub}>{txn.merchant}{txn.share != null && txn.share < txn.amount ? ` · your share ${rupees(txn.share)}` : ''}</Text>
-          <Rule style={{ marginVertical: 8 }} />
-          <Cap style={s.label}>Paid from</Cap>
-          <AccountRow accounts={accounts} value={account} onChange={setAccount} />
-          <NoteField key={txn.id} value={note} onChange={setNote} />
-          <Cap style={s.label}>Money back (refund)</Cap>
-          <View style={s.refund}>
-            <Text style={s.rs}>₹</Text>
-            <TextInput value={refund} onChangeText={x => setRefund(x.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={th.faint} style={s.refundInput} accessibilityLabel="Refund amount" />
-          </View>
-          <Cap style={s.label}>Category</Cap>
-          <TagGrid compact selected={txn.tag} onPick={x => onPick(x, account, note, Math.min(txn.amount, Number(refund) || 0))} />
-          <View style={{ height: 10 }} />
-        </ScrollView>
+          <Rule style={{ marginVertical: 4 }} />
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+            <Cap style={s.label}>Money back (refund)</Cap>
+            <View style={s.refund}>
+              <Text style={s.rs}>₹</Text>
+              <TextInput value={refund} onChangeText={x => setRefund(x.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={th.faint} style={s.refundInput} accessibilityLabel="Refund amount" />
+            </View>
+            <NoteField key={txn.id} value={note} onChange={setNote} />
+            <Cap style={s.label}>Paid from</Cap>
+            <AccountRow accounts={accounts} value={account} onChange={setAccount} />
+            <Cap style={s.label}>Category</Cap>
+            <TagGrid compact maxHeight={236} selected={txn.tag} onPick={x => onPick(x, account, note, Math.min(txn.amount, Number(refund) || 0))} />
+            <View style={{ height: 6 }} />
+          </ScrollView>
+        </View>
       )}
     </Sheet>
   );

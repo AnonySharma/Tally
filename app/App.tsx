@@ -145,6 +145,7 @@ function Root() {
     const all = Tally.listTxns(); setTxns(all);
     afterTag(all, tag, share);
   };
+  const remove = (ids: string[]) => { Tally.deleteTxns(ids); setTxns(Tally.listTxns()); };
   const settle = (ids: string[], settled: boolean) => { ids.forEach(i => Tally.patchTxn(i, { settled })); setTxns(Tally.listTxns()); };
   const saveAccounts = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); setEditingAccounts(false); };
   const setBalance = (id: string, balance: number) => saveAccountsQuiet(accounts.map(a => (a.id === id ? { ...a, base: balance, asOf: Date.now() } : a)));
@@ -194,7 +195,7 @@ function Root() {
             {layers.map(l => (
               <Layer key={l}>
                 {l === 'insights' ? <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={pop} onSummary={() => push('summary')} />
-                  : l === 'history' ? <History txns={txns} accounts={accounts} onEdit={setEditing} onClose={pop} />
+                  : l === 'history' ? <History txns={txns} accounts={accounts} onEdit={setEditing} onDelete={remove} onClose={pop} />
                   : l === 'summary' ? <Summary txns={txns} accounts={accounts} onClose={pop} />
                   : l === 'settings' ? <Settings backRef={settingsBack} accounts={accounts} onRestore={restore} onIntro={() => push('intro')} onInsights={() => push('insights')} onClose={pop} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => push('preview')} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
                   : l === 'preview' ? <Nightly preview onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={pop} />

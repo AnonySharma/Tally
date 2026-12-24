@@ -61,6 +61,7 @@ class TallyCaptureModule : Module() {
     }
 
     Function("patchTxn") { id: String, json: String -> Store.patch(ctx, id, json) }
+    Function("deleteTxns") { idsJson: String -> Store.delete(ctx, idsJson) }
     Function("restoreTxns") { json: String -> Store.replaceTxns(ctx, json) }
 
     /** UPI apps installed on this phone, found the way web checkouts do it: who can handle a upi://pay intent. */

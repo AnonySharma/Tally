@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BackHandler, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Search, SlidersHorizontal, X } from 'lucide-react-native';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { PaymentRow } from '../components/PaymentRow';
@@ -23,12 +23,26 @@ function dayLabel(day: number, now = new Date()): string {
 }
 
 /** Every tagged payment, searchable. Tap one to fix its tag. */
-export function History({ txns, accounts, onClose, onEdit }: { txns: Txn[]; accounts: Account[]; onClose: () => void; onEdit: (t: Txn) => void }) {
+export function History({ txns, accounts, onClose, onEdit, onDelete }: { txns: Txn[]; accounts: Account[]; onClose: () => void; onEdit: (t: Txn) => void; onDelete: (ids: string[]) => void }) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config } = useConfig();
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState<Set<string> | null>(null);
+  const [sure, setSure] = useState(false);
+  const done = () => { setSel(null); setSure(false); };
+  const toggle = (id: string) => setSel(cur => {
+    const n = new Set(cur ?? []);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    setSure(false);
+    return n.size ? n : null;
+  });
+  useEffect(() => {
+    if (!sel) return;
+    const h = BackHandler.addEventListener('hardwareBackPress', () => { done(); return true; });
+    return () => h.remove();
+  }, [sel != null]);
   const set = (p: Partial<Filters>) => setF(x => ({ ...x, ...p }));
   const found = useMemo(() => filterTxns(txns, accounts, config, f), [txns, accounts, config, f]);
   const total = useMemo(() => found.reduce((n, x) => n + mine(x), 0), [found]);
@@ -36,12 +50,20 @@ export function History({ txns, accounts, onClose, onEdit }: { txns: Txn[]; acco
     { type: 'day' as const, key: `d${g.key}`, label: dayLabel(g.day), total: g.items.reduce((n, x) => n + mine(x), 0) },
     ...g.items.map(x => ({ type: 'row' as const, key: x.id, txn: x })),
   ]), [found]);
+  const picked = useMemo(() => (sel ? found.filter(x => sel.has(x.id)) : []), [sel, found]);
+  const pickedTotal = picked.reduce((n, x) => n + mine(x), 0);
+  const allPicked = picked.length > 0 && picked.length === found.length;
+  const doDelete = () => {
+    if (!sure) { setSure(true); return; }
+    onDelete(picked.map(x => x.id));
+    done();
+  };
   const n = activeFilters(f);
   const narrowed = n > 0 || f.q.trim().length > 0;
 
   return (
     <View style={s.wrap}>
-      <Header title="History" onBack={onClose} />
+      <Header title={sel ? `${picked.length} selected` : 'History'} onBack={sel ? done : onClose} />
       <View style={s.searchRow}>
         <View style={s.search}>
           <Search size={18} color={t.dim} />
@@ -69,7 +91,7 @@ export function History({ txns, accounts, onClose, onEdit }: { txns: Txn[]; acco
         </View>
       )}
       <View style={s.summary} accessibilityLiveRegion="polite">
-        <Text style={s.summaryText}>{found.length} payment{found.length === 1 ? '' : 's'}</Text>
+        <Text style={s.summaryText}>{found.length} payment{found.length === 1 ? '' : 's'}{found.length > 0 && !sel ? ' · hold one to select' : ''}</Text>
         <Text style={s.summaryVal}>{rupees(total)}</Text>
       </View>
       <FlatList
@@ -77,10 +99,11 @@ export function History({ txns, accounts, onClose, onEdit }: { txns: Txn[]; acco
         keyExtractor={x => x.key}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: sel ? 24 : 40 }}
+        extraData={sel}
         renderItem={({ item }) => item.type === 'day'
           ? <View style={s.day}><Cap>{item.label}</Cap><Text style={s.dayTotal}>{rupees(item.total)}</Text></View>
-          : <PaymentRow txn={item.txn} onPress={onEdit} when={new Date(item.txn.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} />}
+          : <PaymentRow txn={item.txn} onPress={sel ? x => toggle(x.id) : onEdit} onLongPress={x => toggle(x.id)} selected={sel ? sel.has(item.txn.id) : undefined} when={new Date(item.txn.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} />}
         ListEmptyComponent={
           <View style={s.empty}>
             <Text style={s.emptyText}>{txns.some(x => x.tag) ? 'No payments match.' : 'No tagged payments yet. They show up here once you tag them.'}</Text>
@@ -88,6 +111,18 @@ export function History({ txns, accounts, onClose, onEdit }: { txns: Txn[]; acco
           </View>
         }
       />
+      {sel && (
+        <View style={s.bar}>
+          <View style={s.barTop}>
+            <Pressable onPress={() => setSel(allPicked ? null : new Set(found.map(x => x.id)))} style={s.barLink} accessibilityRole="button">
+              <Text style={s.barLinkText}>{allPicked ? 'Clear selection' : `Select all ${found.length}`}</Text>
+            </Pressable>
+            <Pressable onPress={done} style={s.barLink} accessibilityRole="button" accessibilityLabel="Cancel selection"><Text style={s.barLinkText}>Cancel</Text></Pressable>
+          </View>
+          <Btn kind="danger" label={sure ? `Tap again to delete ${picked.length} · ${rupees(pickedTotal)}` : `Delete ${picked.length} · ${rupees(pickedTotal)}`} onPress={doDelete} />
+          <Text style={s.barNote}>Deleting removes the payment for good and puts the money back in the balance.</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -106,6 +141,11 @@ const mk = (t: Theme) => StyleSheet.create({
   summaryVal: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 15 },
   day: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingTop: 14, paddingBottom: 6 },
   dayTotal: { color: t.dim, fontFamily: mono, fontSize: 12.5 },
+  bar: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14, borderTopWidth: 1.5, borderTopColor: t.line2, backgroundColor: t.bg },
+  barTop: { flexDirection: 'row', justifyContent: 'space-between' },
+  barLink: { minHeight: 44, justifyContent: 'center' },
+  barLinkText: { color: t.link, fontWeight: '700', fontSize: 14 },
+  barNote: { color: t.dim, fontSize: 12.5, textAlign: 'center', marginTop: 8 },
   empty: { paddingTop: 40, alignItems: 'center' },
   emptyText: { color: t.dim, fontSize: 15, textAlign: 'center', lineHeight: 22 },
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, FlatList, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BarChart3, ChevronRight, History, Plus, Settings, X } from 'lucide-react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -27,6 +27,21 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
   const { config } = useConfig();
   const [menu, setMenu] = useState(false);
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const box = useRef<React.ComponentRef<typeof View>>(null);
+  // Hold-and-slide: the section under the finger while it is still down after the long-press.
+  const [hot, setHot] = useState<string | null>(null);
+  const hotRef = useRef<string | null>(null);
+  const held = useRef(false);        // long-press fired, finger still down
+  const captured = useRef(false);    // this gesture is now driven by the pan responder
+  const moved = useRef(false);       // finger left the button
+  const lastY = useRef(0);
+  const rects = useRef<Record<string, { y: number; h: number }>>({});   // option positions inside the scroll content
+  const vp = useRef({ top: 0, h: 0 });                                  // scroll viewport in window coordinates
+  const off = useRef(0);             // scroll offset
+  const content = useRef(0);         // scroll content height
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const onAddRef = useRef(onAdd);
+  onAddRef.current = onAdd;
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
   const todays = txns.filter(x => x.tag && x.ts >= d0.getTime()).sort((a, b) => b.ts - a.ts);
   const todayIds = new Set(todays.map(x => x.id));
@@ -41,6 +56,46 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
     const b = monthBill(txns, accounts, config, m, now);
     return b.d.count > 0 ? { label: monthLabel(m), spent: b.d.spent } : null;
   }, [txns, accounts, config]);
+
+  const measure = () => box.current?.measureInWindow((_x, y, _w, h) => { vp.current = { top: y, h }; });
+  const pick = (y: number) => {
+    const v = vp.current;
+    if (y < v.top || y > v.top + v.h) return null;
+    const cy = y - v.top + off.current;
+    for (const [id, r] of Object.entries(rects.current)) if (cy >= r.y - 4 && cy <= r.y + r.h + 4) return id;
+    return null;
+  };
+  const track = (y: number) => {
+    lastY.current = y;
+    const id = pick(y);
+    if (id !== hotRef.current) { hotRef.current = id; setHot(id); if (id) Haptics.selectionAsync().catch(() => {}); }
+  };
+  const stop = () => { if (timer.current) { clearInterval(timer.current); timer.current = null; } };
+  const finish = (commit: boolean) => {
+    stop();
+    const id = hotRef.current, wasMoved = moved.current;
+    hotRef.current = null; setHot(null); held.current = false; captured.current = false; moved.current = false;
+    if (commit && id) { setMenu(false); onAddRef.current(id); }
+    else if (!commit || wasMoved) setMenu(false);   // released away from every option, or cancelled; a hold that never left the button keeps the menu open
+  };
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: () => held.current,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { captured.current = true; moved.current = false; measure(); stop(); timer.current = setInterval(() => {
+      // Near the top or bottom edge of a long list, keep scrolling so every section stays reachable.
+      const v = vp.current; if (!v.h) return;
+      const y = lastY.current, edge = 48;
+      const d = y < v.top + edge ? -Math.ceil((v.top + edge - y) / 5) : y > v.top + v.h - edge ? Math.ceil((y - (v.top + v.h - edge)) / 5) : 0;
+      if (!d) return;
+      const n = Math.min(Math.max(0, content.current - v.h), Math.max(0, off.current + d));
+      if (n !== off.current) { off.current = n; list.current?.scrollTo({ y: n, animated: false }); track(y); }
+    }, 16); },
+    onPanResponderMove: (_e, g) => { if (Math.hypot(g.dx, g.dy) > 24) moved.current = true; track(g.moveY); },
+    onPanResponderRelease: () => finish(true),
+    onPanResponderTerminate: () => finish(false),
+  }), []);
+  useEffect(() => stop, []);
+  useEffect(() => { if (!menu) { held.current = false; rects.current = {}; } }, [menu]);
 
   // The menu is a layer of its own: hardware Back closes it before anything else.
   useEffect(() => {
@@ -78,30 +133,37 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
         <Animated.View entering={FadeIn.duration(140)} style={StyleSheet.absoluteFill}>
           <Pressable style={s.scrim} onPress={() => setMenu(false)} accessibilityRole="button" accessibilityLabel="Close menu" />
           <View style={s.dial} pointerEvents="box-none">
+            <View ref={box} onLayout={measure} collapsable={false}>
             <ScrollView ref={list} style={{ maxHeight: 440, flexGrow: 0 }} contentContainerStyle={{ gap: 8, alignItems: 'flex-end' }} showsVerticalScrollIndicator={false}
-              onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}>
+              scrollEventThrottle={16} onScroll={e => { off.current = e.nativeEvent.contentOffset.y; }}
+              onContentSizeChange={(_w, h) => { content.current = h; off.current = Math.max(0, h - vp.current.h); list.current?.scrollToEnd({ animated: false }); }}>
               <View style={s.dialHead}><Text style={s.dialCap}>ADD TO SECTION</Text></View>
               {[...config.sections].reverse().map(sec => {
                 const first = tagIn(config, sec.tags[0]); const Icon = ICONS[first?.icon ?? 'dots'];
                 return (
-                  <Pressable key={sec.id} onPress={() => { setMenu(false); onAdd(sec.id); }} style={s.opt} accessibilityRole="button" accessibilityLabel={`Add a payment to ${sec.name}`}>
-                    <Text style={s.optText} numberOfLines={1}>{sec.name}</Text>
+                  <Pressable key={sec.id} onPress={() => { setMenu(false); onAdd(sec.id); }} style={[s.opt, hot === sec.id && s.optHot]} accessibilityRole="button" accessibilityLabel={`Add a payment to ${sec.name}`}
+                    onLayout={e => { rects.current[sec.id] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }; }}>
+                    <Text style={[s.optText, hot === sec.id && s.optTextHot]} numberOfLines={1}>{sec.name}</Text>
                     <View style={[s.optIcon, { backgroundColor: (first?.color ?? t.accent) + '33' }]}><Icon size={18} color={first?.color ?? t.accent} strokeWidth={2.3} /></View>
                   </Pressable>
                 );
               })}
             </ScrollView>
+            </View>
           </View>
         </Animated.View>
       )}
+      <View style={s.fabBox} {...pan.panHandlers}>
       <Pressable
         onPress={() => (menu ? setMenu(false) : onAdd())}
-        onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); setMenu(true); }} delayLongPress={350}
+        onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); held.current = true; setMenu(true); }} delayLongPress={350}
+        onPressOut={() => { if (!captured.current) held.current = false; }}
         accessibilityRole="button" accessibilityLabel={menu ? 'Close menu' : 'Add a payment'} accessibilityHint="Hold to pick a section first"
         accessibilityActions={[{ name: 'longpress', label: 'Choose a section' }]} onAccessibilityAction={() => setMenu(true)}
         style={({ pressed }) => [s.fab, pressed && { opacity: 0.85 }]}>
         {menu ? <X size={28} color={t.onAccent} strokeWidth={2.6} /> : <Plus size={30} color={t.onAccent} strokeWidth={2.6} />}
       </Pressable>
+      </View>
     </View>
   );
 }
@@ -213,7 +275,10 @@ const mk = (t: Theme) => StyleSheet.create({
   dialHead: { alignSelf: 'flex-end', paddingHorizontal: 4, paddingBottom: 2 },
   dialCap: { color: t.isDark ? t.text : t.paper, fontFamily: mono, fontWeight: '700', fontSize: 11.5, letterSpacing: 2 },
   opt: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingLeft: 18, paddingRight: 6, borderRadius: 6, backgroundColor: t.paper },
+  optHot: { backgroundColor: t.accent },
+  optTextHot: { color: t.onAccent },
   optText: { color: t.ink, fontWeight: '600', fontSize: 15.5, maxWidth: 230 },
   optIcon: { width: 40, height: 40, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  fab: { position: 'absolute', right: 16, bottom: 22, width: 64, height: 64, borderRadius: 8, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: t.bg },
+  fabBox: { position: 'absolute', right: 16, bottom: 22, width: 64, height: 64 },
+  fab: { width: 64, height: 64, borderRadius: 8, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: t.bg },
 });

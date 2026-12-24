@@ -43,6 +43,7 @@ interface TallyNative {
   openFullScreenSettings(): void;
   lockScreen(on: boolean): void;
   restoreTxns(json: string): void;
+  deleteTxns(idsJson: string): number;
   patchTxn(id: string, json: string): boolean;
   installedUpi(): string;
   saveToDownloads(name: string, content: string, mime: string): string;
@@ -74,6 +75,8 @@ export const openFullScreenSettings = () => native.openFullScreenSettings();
 export const lockScreen = (on: boolean) => native.lockScreen(on);
 export const saveToDownloads = (name: string, content: string, mime: string) => native.saveToDownloads(name, content, mime);
 export const patchTxn = (id: string, p: { refund?: number; settled?: boolean }) => native.patchTxn(id, JSON.stringify(p));
+/** Removes payments for good. Returns how many were deleted. */
+export const deleteTxns = (ids: string[]): number => native.deleteTxns(JSON.stringify(ids));
 export const restoreTxns = (t: Txn[]) => native.restoreTxns(JSON.stringify(t));
 export type UpiApp = { pkg: string; label: string; known: boolean };
 export const installedUpi = (): UpiApp[] => JSON.parse(native.installedUpi());

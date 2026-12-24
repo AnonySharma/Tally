@@ -12,7 +12,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import java.util.Calendar
 
-/** The nightly "check and tag everything" alarm. Uses an alarm-clock alarm so it fires on time in Doze without extra permissions. */
+/** The nightly "check and tag everything" alarm. Uses an alarm-clock alarm so it fires on time in Doze (needs USE_EXACT_ALARM on Android 13+). */
 object Review {
   private const val PREFS = "tally_review"
   private const val CH = "tally_review"
@@ -41,7 +41,12 @@ object Review {
       set(Calendar.HOUR_OF_DAY, p.getInt("h", 22)); set(Calendar.MINUTE, p.getInt("m", 30)); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
       if (timeInMillis <= System.currentTimeMillis() + 1000) add(Calendar.DAY_OF_YEAR, 1)
     }
-    am.setAlarmClock(AlarmManager.AlarmClockInfo(cal.timeInMillis, openPi(c)), firePi(c))
+    // Never let a refused alarm take the app down: fall back to a roughly-on-time alarm.
+    try {
+      am.setAlarmClock(AlarmManager.AlarmClockInfo(cal.timeInMillis, openPi(c)), firePi(c))
+    } catch (e: SecurityException) {
+      runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, firePi(c)) }
+    }
   }
 
   fun canFullScreen(c: Context): Boolean =
