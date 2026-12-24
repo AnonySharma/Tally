@@ -10,11 +10,12 @@ import { AccountsEditor } from '../components/AccountsEditor';
 import { guessAccount } from '../accounts';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { rupees } from '../format';
+import { tagIn, useConfig } from '../config';
 import { useStyles, useTheme, type Theme } from '../theme';
 
 /** Cash / anything the listener missed: amount → account + tag (+ my share if it was a group bill). */
-export function AddSheet({ visible, accounts, history, onClose, onSave }: {
-  visible: boolean; accounts: Account[]; history: Txn[]; onClose: () => void;
+export function AddSheet({ visible, preset, accounts, history, onClose, onSave }: {
+  visible: boolean; /** Opened from a group on the FAB: split is built in and the category defaults to that group's. */ preset?: string | null; accounts: Account[]; history: Txn[]; onClose: () => void;
   onSave: (amount: number, tag: string, account: string, share: number, x: Extra) => void;
 }) {
   const s = useStyles(mk);
@@ -24,16 +25,19 @@ export function AddSheet({ visible, accounts, history, onClose, onSave }: {
   const [group, setGroup] = useState(false);
   const [tag, setTag] = useState('');
   const [note, setNote] = useState('');
+  const [pick, setPick] = useState(false);
+  const { config } = useConfig();
   useEffect(() => {
     if (!visible) return;
-    setV(''); setStep('amount'); setGroup(false); setTag(''); setNote('');
+    setV(''); setStep('amount'); setGroup(false); setNote(''); setPick(false);
+    setTag(preset ? config.groupTags[preset] ?? 'Other' : '');
     setAccount(guessAccount('Manual', history, accounts) ?? accounts.find(a => a.kind === 'cash')?.id ?? null);
   }, [visible]);
   const amount = parseFloat(v) || 0;
   return (
     <Sheet visible={visible} onClose={onClose}>
       {step === 'split' ? (
-        <SplitPanel amount={amount} onBack={() => setStep('details')} onDone={(share, grp) => onSave(amount, tag, account!, share, { note, group: grp ?? undefined })} />
+        <SplitPanel amount={amount} onBack={() => setStep('details')} initialGroup={preset} onDone={(share, grp) => onSave(amount, tag, account!, share, { note, group: grp ?? undefined })} />
       ) : (
         <>
           <Text style={s.kicker}>{step === 'amount' ? 'HOW MUCH?' : 'WHAT FOR?'}</Text>
@@ -47,10 +51,18 @@ export function AddSheet({ visible, accounts, history, onClose, onSave }: {
             <>
               <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
               <Pressable style={{ height: 8 }} />
-              <GroupToggle value={group} onChange={setGroup} />
+              {preset ? <Text style={s.preset}>{preset.toUpperCase()}</Text> : <GroupToggle value={group} onChange={setGroup} />}
               <NoteField value={note} onChange={setNote} />
               <Pressable style={{ height: 10 }} />
-              <TagGrid compact maxHeight={280} disabled={!account} onPick={t => { if (group) { setTag(t); setStep('split'); } else onSave(amount, t, account!, amount, { note }); }} />
+              {preset ? (
+                <>
+                  <Pressable onPress={() => setPick(p => !p)} style={s.catRow} accessibilityLabel="Change category">
+                    <Text style={s.catKey}>CATEGORY</Text><Text style={s.catVal}>{tagIn(config, tag)?.label ?? tag}  ·  {pick ? 'hide' : 'change'}</Text>
+                  </Pressable>
+                  {pick && <TagGrid compact maxHeight={220} selected={tag} onPick={id => { setTag(id); setPick(false); }} />}
+                  <Pressable disabled={!account} onPress={() => setStep('split')} style={[s.next, !account && { opacity: 0.35 }]}><Text style={s.nextText}>Your share</Text></Pressable>
+                </>
+              ) : <TagGrid compact maxHeight={280} disabled={!account} onPick={t => { if (group) { setTag(t); setStep('split'); } else onSave(amount, t, account!, amount, { note }); }} />}
             </>
           )}
         </>
@@ -99,6 +111,10 @@ export function AccountsSheet({ visible, accounts, onClose, onSave }: { visible:
 }
 
 const mk = (t: Theme) => StyleSheet.create({
+  preset: { color: t.accent, fontSize: 12, fontWeight: '800', letterSpacing: 2, marginBottom: 4 },
+  catRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 46, paddingHorizontal: 14, borderRadius: 12, backgroundColor: t.fill, borderWidth: 1, borderColor: t.line, marginBottom: 8 },
+  catKey: { color: t.dim, fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
+  catVal: { color: t.text, fontSize: 14.5, fontWeight: '700' },
   kicker: { color: t.dim, fontSize: 12, fontWeight: '800', letterSpacing: 2, textAlign: 'center' },
   amount: { color: t.text, fontSize: 52, fontWeight: '800', letterSpacing: -1.5, textAlign: 'center', marginVertical: 8, fontVariant: ['tabular-nums'] },
   merchant: { color: t.dim, fontSize: 14, fontWeight: '600', textAlign: 'center', marginBottom: 14 },

@@ -7,12 +7,12 @@ import { round2 } from '../accounts';
 import { useStyles, useTheme, type Theme } from '../theme';
 
 /** "What was my part?" Equal-split chips for the common case, keypad for anything else. */
-export function SplitPanel({ amount, onDone, onBack }: { amount: number; onDone: (share: number, group: string | null) => void; onBack: () => void }) {
+export function SplitPanel({ amount, initialGroup = null, onDone, onBack }: { amount: number; initialGroup?: string | null; onDone: (share: number, group: string | null) => void; onBack: () => void }) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config, addGroup } = useConfig();
   const [v, setV] = useState('');
-  const [group, setGroup] = useState<string | null>(null);
+  const [group, setGroup] = useState<string | null>(initialGroup);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const share = parseFloat(v) || 0;

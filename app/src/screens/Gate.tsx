@@ -10,7 +10,7 @@ import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { guessAccount } from '../accounts';
-import { useStyles, useTheme, type Theme } from '../theme';
+import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 
 type Props = {
@@ -89,7 +89,7 @@ const mk = (t: Theme) => StyleSheet.create({
   hero: { flex: 1, justifyContent: 'center', minHeight: 120 },
   card: { alignItems: 'center', paddingVertical: 20, paddingHorizontal: 20, borderRadius: 32, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, ...t.elev },
   kicker: { color: t.dim, fontSize: 12, fontWeight: '800', letterSpacing: 2 },
-  amount: { color: t.text, fontSize: 56, fontWeight: '800', letterSpacing: -2, marginVertical: 2, maxWidth: '100%', fontVariant: ['tabular-nums'] },
+  amount: { color: t.text, fontSize: 56, fontWeight: '800', letterSpacing: -2, marginVertical: 2, maxWidth: '100%', fontFamily: mono },
   merchant: { color: t.text, fontSize: 19, fontWeight: '700', textAlign: 'center' },
   meta: { color: t.dim, fontSize: 13.5, marginTop: 4, fontWeight: '600' },
   label: { color: t.dim, fontSize: 13, fontWeight: '700', marginBottom: 6, marginLeft: 4 },

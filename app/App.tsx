@@ -44,6 +44,9 @@ function Root() {
   const [alerts, setAlerts] = useState(true);
   const [accounts, setAccounts] = useState<Account[]>(() => Tally.listAccounts());
   const [adding, setAdding] = useState(false);
+  const [addGroupName, setAddGroupName] = useState<string | null>(null);
+  const openAdd = (g?: string) => { setAddGroupName(g ?? null); setAdding(true); };
+  const rememberGroup = (g: string | null | undefined, tag: string) => { if (g && config.groupTags[g] !== tag) updateConfig({ ...config, groupTags: { ...config.groupTags, [g]: tag } }); };
   const [editingAccounts, setEditingAccounts] = useState(false);
   const [editing, setEditing] = useState<Txn | null>(null);
   const [config, setConfig] = useState<Config>(() => parseConfig(Tally.loadConfig()));
@@ -128,6 +131,7 @@ function Root() {
 
   const finish = (id: string, tag: string, account: string | null, share: number, x: Extra = {}, refund?: number) => {
     Tally.classify(id, tag, account, share, x);
+    rememberGroup(x.group, tag);
     if (refund != null) Tally.patchTxn(id, { refund });
     const all = Tally.listTxns(); setTxns(all);
     // Budget nudge: at 80% and again once it's blown.
@@ -178,19 +182,19 @@ function Root() {
         ) : accounts.length === 0 ? (
           <Onboarding onSave={saveAccounts} />
         ) : queue.length > 0 ? (
-          <Gate queue={queue} accounts={accounts} history={txns} onDone={finish} onAdd={() => setAdding(true)} />
+          <Gate queue={queue} accounts={accounts} history={txns} onDone={finish} onAdd={() => openAdd()} />
         ) : nightlyDue ? (
-          <Nightly onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => setAdding(true)} onDone={finishNightly} />
+          <Nightly onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={finishNightly} />
         ) : insights ? (
           <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={() => setInsights(false)} />
         ) : settings ? (
           <Settings accounts={accounts} onRestore={restore} onIntro={() => setIntro(true)} onInsights={() => { setSettings(false); setInsights(true); }} onClose={() => setSettings(false)} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => { setSettings(false); setPreview(true); }} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
         ) : (
-          <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => setAdding(true)} onAccounts={() => setEditingAccounts(true)} onSettings={() => setSettings(true)} onInsights={() => setInsights(true)} />
+          <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={openAdd} onAccounts={() => setEditingAccounts(true)} onSettings={() => setSettings(true)} onInsights={() => setInsights(true)} />
         )}
       </View>
-      <AddSheet visible={adding} accounts={accounts} history={txns} onClose={() => setAdding(false)}
-        onSave={(amount, t, account, share, x) => { Tally.addManual(amount, t, account, share, x); setTxns(Tally.listTxns()); setAdding(false); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }} />
+      <AddSheet visible={adding} preset={addGroupName} accounts={accounts} history={txns} onClose={() => setAdding(false)}
+        onSave={(amount, t, account, share, x) => { Tally.addManual(amount, t, account, share, x); rememberGroup(x.group, t); setTxns(Tally.listTxns()); setAdding(false); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }} />
       <EditSheet txn={editing} accounts={accounts} onClose={() => setEditing(null)}
         onPick={(t, account, note, refund) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group }, refund); setEditing(null); }} />
       <AccountsSheet visible={editingAccounts} accounts={accounts} onClose={() => setEditingAccounts(false)} onSave={saveAccounts} />

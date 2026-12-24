@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { BackHandler, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Archive, Check, Palette, RotateCcw, Smartphone, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, BookOpen, Info, Lock as LockIcon, Repeat, SquareArrowOutUpRight, Minus, Moon, PiggyBank, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
 import * as Tally from '../../modules/tally-capture/src';
@@ -37,6 +37,11 @@ export function Settings({ accounts, onClose, onAccounts, onReview, onPreview, o
     try { const m = await onRestore(); setMsg(m || 'Restore cancelled'); } catch (e: any) { setMsg(`Restore failed: ${e?.message ?? 'unknown error'}`); }
   };
   const r = config.review;
+  useEffect(() => {
+    if (page === 'home') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setPage('home'); return true; });
+    return () => sub.remove();
+  }, [page]);
   const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups', budgets: 'Monthly budgets', recurring: 'Recurring payments', guide: 'Setup guide', about: 'About', theme: 'Theme', apps: 'Payment apps' }[page];
   const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.', budgets: '', recurring: 'These post themselves on their day each month, the next time you open Tally.', guide: '', about: '', theme: '', apps: 'Found the way web checkouts do it: every app on this phone that can handle a UPI payment. Tally watches their notifications.' }[page];
   return (

@@ -9,6 +9,8 @@ import { compute, subscriptions, type Period } from '../insights';
 import { rupees } from '../format';
 import { Badge } from '../components/AccountsEditor';
 import { useStyles, useTheme, type Theme } from '../theme';
+import { Donut, Legend, type Slice } from '../components/Donut';
+import { bankStyle } from '../accounts';
 
 const PERIODS: { id: Period; label: string }[] = [{ id: 'month', label: 'This month' }, { id: '30d', label: '30 days' }, { id: 'all', label: 'All time' }];
 const short = (n: number) => (n >= 100000 ? `${(n / 100000).toFixed(1)}L` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(Math.round(n)));
@@ -25,6 +27,12 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
   const maxCat = Math.max(1, d.cats[0]?.v ?? 1);
   const delta = d.prev && d.prev > 0 ? ((d.spent - d.prev) / d.prev) * 100 : null;
   const hasMoves = config.sections.some(x => x.name === 'Money Moves');
+  const catSlices: Slice[] = useMemo(() => {
+    const top = d.cats.slice(0, 6).map(c => { const tg = tagIn(config, c.key as string); return { value: c.v, color: tg?.color ?? t.dim, label: tg?.label ?? String(c.key) }; });
+    const rest = d.cats.slice(6).reduce((n, c) => n + c.v, 0);
+    return rest > 0 ? [...top, { value: rest, color: t.faint, label: 'Everything else' }] : top;
+  }, [d.cats, config, t]);
+  const acctSlices: Slice[] = d.byAccount.map(a => ({ value: a.v, color: a.acct ? bankStyle(a.acct.name, a.acct.kind).color : t.faint, label: a.acct?.name ?? 'Unknown' }));
   const row = (_i: number) => FadeIn.duration(180);
 
   return (
@@ -80,6 +88,7 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
 
             <Animated.View entering={row(2)} style={s.card}>
               <Text style={s.cardTitle}>Where it went</Text>
+              <View style={s.pie}><Donut slices={catSlices} centre={rupees(d.spent)} caption="SPENT" /><Legend slices={catSlices} total={d.spent} /></View>
               {d.cats.slice(0, 8).map(c => {
                 const tag = tagIn(config, c.key as string); const I = ICONS[tag?.icon ?? 'dots'] ?? ICONS.dots; const col = tag?.color ?? t.dim;
                 return (
@@ -118,6 +127,7 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
 
             <Animated.View entering={row(4)} style={s.card}>
               <Text style={s.cardTitle}>Paid from</Text>
+              {d.byAccount.length > 1 && <View style={s.pie}><Donut slices={acctSlices} size={120} stroke={16} centre={String(d.byAccount.length)} caption="ACCOUNTS" /><Legend slices={acctSlices} total={d.byAccount.reduce((n, a) => n + a.v, 0)} /></View>}
               {d.byAccount.map(a => (
                 <View key={String(a.key)} style={s.gRow}>
                   {a.acct ? <Badge name={a.acct.name} kind={a.acct.kind} size={36} /> : <View style={{ width: 36 }} />}
@@ -183,6 +193,7 @@ const mk = (t: Theme) => StyleSheet.create({
   card: { marginTop: 14, padding: 18, borderRadius: 24, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, ...t.elev },
   cardTitle: { color: t.text, fontSize: 17, fontWeight: '800', marginBottom: 10 },
   cardSub: { color: t.dim, fontSize: 13, marginTop: -6, marginBottom: 10 },
+  pie: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 16 },
   chart: { flexDirection: 'row', alignItems: 'flex-end', height: 100, gap: 3 },
   barCol: { flex: 1, justifyContent: 'flex-end' },
   bar: { borderRadius: 3 },

@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { BarChart3, Plus, Settings } from 'lucide-react-native';
+import { BarChart3, Plus, Settings, Users, User, X } from 'lucide-react-native';
+import Svg, { Path } from 'react-native-svg';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { BalanceCards } from '../components/BalanceCards';
 import { balanceOf, mine } from '../accounts';
@@ -9,29 +11,62 @@ import { ICONS, tagIn, useConfig } from '../config';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 
+const PAPER = '#efe9da', INK = '#1c1a16', INK2 = '#6b665a';
+/** Torn-edge path: a row of triangles hanging from the top of the strip. */
+const zig = (w: number, h: number, step: number) => {
+  let d = `M0 0 L${w} 0`;
+  const n = Math.ceil(w / step), sw = w / n;
+  for (let i = n; i > 0; i--) d += ` L${(i - 0.5) * sw} ${h} L${(i - 1) * sw} 0`;
+  return d + ' Z';
+};
+
 /** Shown when nothing is waiting. Recent list exists only so a mis-tap can be fixed. */
-export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSettings, onInsights, onBalance }: { onSettings: () => void; onInsights: () => void; onBalance: (id: string, bal: number) => void; recent: Txn[]; txns: Txn[]; accounts: Account[]; onEdit: (t: Txn) => void; onAdd: () => void; onAccounts: () => void }) {
+export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSettings, onInsights, onBalance }: { onSettings: () => void; onInsights: () => void; onBalance: (id: string, bal: number) => void; recent: Txn[]; txns: Txn[]; accounts: Account[]; onEdit: (t: Txn) => void; onAdd: (group?: string) => void; onAccounts: () => void }) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config } = useConfig();
+  const [fab, setFab] = useState(false);
+  const [w, setW] = useState(0);
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
   const todays = txns.filter(x => x.tag && x.ts >= d0.getTime());
   const todayCount = todays.length;
   const budgets = budgetRows(txns, config.budgets).slice(0, 4);
+  const todayIds = new Set(todays.map(x => x.id));
+  const earlier = recent.filter(x => !todayIds.has(x.id));
+  const dateStr = d0.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase();
+  const shown = todays.slice().sort((a, b) => b.ts - a.ts).slice(0, 5);
   const todaySpent = todays.reduce((n, x) => n + mine(x), 0);
   return (
     <View style={s.wrap}>
       <FlatList
-        data={recent}
+        data={earlier}
         keyExtractor={t => t.id}
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 120 }}
         ListHeaderComponent={
           <View style={s.head}>
             <View style={s.bar}><Text style={s.brand}>Tally</Text><View style={s.icons}><Pressable onPress={onInsights} hitSlop={8} style={s.ibtn} accessibilityLabel="Insights"><BarChart3 size={20} color={t.mid} /></Pressable><Pressable onPress={onSettings} hitSlop={8} style={s.ibtn} accessibilityLabel="Settings"><Settings size={20} color={t.mid} /></Pressable></View></View>
-            <View style={s.today}>
-              <Text style={s.kicker}>TODAY</Text>
-              <Text style={s.todayAmt}>{rupees(todaySpent)}</Text>
-              <View style={s.statusRow}><View style={s.statusDot} /><Text style={s.statusText}>{todayCount ? `${todayCount} payment${todayCount > 1 ? 's' : ''}, all tagged` : 'Nothing yet. All tagged.'}</Text></View>
+            <View style={s.receiptWrap} onLayout={e => setW(e.nativeEvent.layout.width)}>
+              <View style={s.paper}>
+                <View style={s.rHead}><Text style={s.rBrand}>TALLY</Text><Text style={s.rDate}>{dateStr}</Text></View>
+                <Text style={s.rule} numberOfLines={1} ellipsizeMode="clip">{'- '.repeat(60)}</Text>
+                {shown.length === 0 && <Text style={s.rEmpty}>no payments yet today</Text>}
+                {shown.map(x => (
+                  <Pressable key={x.id} onPress={() => onEdit(x)} style={s.rLine} accessibilityLabel={`${x.merchant}, ${rupees(mine(x))}. Change tag`}>
+                    <Text style={s.rName} numberOfLines={1}>{x.merchant}</Text>
+                    <Text style={s.rLead} numberOfLines={1} ellipsizeMode="clip">{'· '.repeat(40)}</Text>
+                    <Text style={s.rAmt}>{rupees(mine(x))}</Text>
+                  </Pressable>
+                ))}
+                {todays.length > shown.length && <Text style={s.rMore}>+ {todays.length - shown.length} more</Text>}
+                <View style={s.dbl}><View style={s.dblLine} /><View style={s.dblLine} /></View>
+                <View style={s.rLine}><Text style={s.rTotal}>TOTAL</Text><Text style={s.rLead} numberOfLines={1} ellipsizeMode="clip">{'· '.repeat(40)}</Text><Text style={[s.rAmt, s.rTotalAmt]}>{rupees(todaySpent)}</Text></View>
+                <View style={s.rStatus}><View style={s.statusDot} /><Text style={s.rStatusText}>{todayCount} tagged · nothing waiting</Text></View>
+              </View>
+              {w > 0 && (
+                <Svg width={w} height={9} style={{ marginTop: -1 }}>
+                  <Path d={zig(w, 9, 12)} fill={PAPER} />
+                </Svg>
+              )}
             </View>
             <View style={{ alignSelf: 'stretch', marginTop: 22 }}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} /></View>
             {budgets.length > 0 && (
@@ -48,25 +83,42 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
                 })}
               </View>
             )}
-            {recent.length > 0 && <Text style={s.section}>RECENT · tap to fix a tag</Text>}
+            {earlier.length > 0 && <Text style={s.section}>EARLIER · tap to fix a tag</Text>}
           </View>
         }
         renderItem={({ item }) => {
           const tag = tagIn(config, item.tag); const Icon = ICONS[tag?.icon ?? 'dots'];
           return (
             <Pressable onPress={() => onEdit(item)} style={s.row} accessibilityLabel={`${item.merchant}, ${rupees(item.amount)}, ${item.tag}. Change tag`}>
-              <View style={[s.dot, { backgroundColor: (tag?.color ?? '#9ca3af') + '26' }]}>{tag && <Icon size={18} color={tag.color} strokeWidth={2.4} />}</View>
+              <View style={[s.dot, { backgroundColor: (tag?.color ?? t.faint) + '26' }]}>{tag && <Icon size={16} color={tag.color} strokeWidth={2.4} />}</View>
               <View style={{ flex: 1 }}>
                 <Text style={s.merchant} numberOfLines={1}>{item.merchant}</Text>
-                <Text style={s.meta}>{tag?.label ?? item.tag}{item.group ? ` · ${item.group}` : ''}{item.share != null && item.share < item.amount ? ' · group' : ''} · {ago(item.ts)}</Text>
+                <Text style={s.meta} numberOfLines={1}>{tag?.label ?? item.tag}{item.group ? ` · ${item.group}` : ''} · {ago(item.ts)}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}><Text style={s.amt}>{rupees(item.share ?? item.amount)}</Text>{item.share != null && item.share < item.amount && <Text style={s.meta}>of {rupees(item.amount)}</Text>}</View>
             </Pressable>
           );
         }}
       />
-      <Pressable onPress={onAdd} accessibilityLabel="Add a cash spend" style={s.fab}>
-        <View style={s.fabIn}><Plus size={28} color={t.onAccent} strokeWidth={2.4} /></View>
+      {fab && (
+        <Animated.View entering={FadeIn.duration(140)} style={StyleSheet.absoluteFill}>
+          <Pressable style={s.scrim} onPress={() => setFab(false)} accessibilityLabel="Close menu" />
+          <View style={s.dial} pointerEvents="box-none">
+            <ScrollView style={{ maxHeight: 360, flexGrow: 0 }} contentContainerStyle={{ gap: 10, alignItems: 'flex-end' }} showsVerticalScrollIndicator={false}>
+              {[...config.groups].reverse().map(g => (
+                <Pressable key={g} onPress={() => { setFab(false); onAdd(g); }} style={s.opt} accessibilityLabel={`Add a ${g} payment`}>
+                  <Text style={s.optText}>{g}</Text><View style={s.optIcon}><Users size={17} color={t.onAccent} /></View>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <Pressable onPress={() => { setFab(false); onAdd(); }} style={s.opt} accessibilityLabel="Add a payment just for me">
+              <Text style={s.optText}>Just me</Text><View style={s.optIcon}><User size={17} color={t.onAccent} /></View>
+            </Pressable>
+          </View>
+        </Animated.View>
+      )}
+      <Pressable onPress={() => (config.groups.length ? setFab(f => !f) : onAdd())} accessibilityLabel={fab ? 'Close menu' : 'Add a payment'} style={s.fab}>
+        <View style={s.fabIn}>{fab ? <X size={26} color={t.onAccent} strokeWidth={2.4} /> : <Plus size={28} color={t.onAccent} strokeWidth={2.4} />}</View>
       </Pressable>
     </View>
   );
@@ -85,6 +137,29 @@ const mk = (t: Theme) => StyleSheet.create({
   head: { alignItems: 'center', paddingTop: 10 },
   bar: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: t.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  receiptWrap: { alignSelf: 'stretch', marginTop: 20 },
+  paper: { backgroundColor: PAPER, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 10, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
+  rHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  rBrand: { color: INK, fontFamily: mono, fontWeight: '800', fontSize: 15, letterSpacing: 4 },
+  rDate: { color: INK2, fontFamily: mono, fontSize: 12 },
+  rule: { color: INK2, fontFamily: mono, fontSize: 12, marginVertical: 6, opacity: 0.6 },
+  rEmpty: { color: INK2, fontFamily: mono, fontSize: 13, paddingVertical: 10, textAlign: 'center' },
+  rLine: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
+  rName: { color: INK, fontFamily: mono, fontSize: 13.5, maxWidth: '50%' },
+  rLead: { flex: 1, color: INK2, fontFamily: mono, fontSize: 13, marginHorizontal: 4, opacity: 0.55, overflow: 'hidden' },
+  rAmt: { color: INK, fontFamily: mono, fontSize: 14, fontWeight: '700' },
+  rMore: { color: INK2, fontFamily: mono, fontSize: 12, paddingTop: 2 },
+  dbl: { marginTop: 8, marginBottom: 6, gap: 2 },
+  dblLine: { height: 1, backgroundColor: INK2, opacity: 0.7 },
+  rTotal: { color: INK, fontFamily: mono, fontSize: 15, fontWeight: '800', letterSpacing: 2 },
+  rTotalAmt: { fontSize: 24, fontWeight: '800' },
+  rStatus: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6 },
+  rStatusText: { color: INK2, fontFamily: mono, fontSize: 11.5 },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: t.scrim },
+  dial: { position: 'absolute', right: 22, bottom: 102, alignItems: 'flex-end', gap: 10 },
+  opt: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  optText: { color: t.text, fontSize: 14.5, fontWeight: '700', backgroundColor: t.sheet, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: t.line2, overflow: 'hidden' },
+  optIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   today: { alignSelf: 'stretch', marginTop: 22, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: t.line },
   kicker: { color: t.dim, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
   todayAmt: { color: t.text, fontSize: 44, fontFamily: mono, fontWeight: '700', letterSpacing: -1.5, marginTop: 6 },
@@ -93,16 +168,16 @@ const mk = (t: Theme) => StyleSheet.create({
   statusText: { color: t.mid, fontSize: 13.5, fontWeight: '600' },
   title: { color: t.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 22 },
   sub: { color: t.dim, fontSize: 14.5, lineHeight: 21, textAlign: 'center', marginTop: 8 },
-  section: { alignSelf: 'flex-start', color: t.faint, fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: 36, marginBottom: 8 },
+  section: { alignSelf: 'flex-start', color: t.faint, fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: 30, marginBottom: 2 },
   acct: { minWidth: 130, padding: 14, borderRadius: 20, backgroundColor: t.card, borderWidth: 1, borderColor: t.line },
   acctTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   acctName: { color: t.dim, fontSize: 12.5, fontWeight: '700', maxWidth: 160 },
   acctBal: { color: t.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.5, marginTop: 2, fontVariant: ['tabular-nums'] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, marginBottom: 6, backgroundColor: t.card, borderWidth: 1, borderColor: t.line },
-  dot: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.line },
+  dot: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   merchant: { color: t.text, fontSize: 15.5, fontWeight: '700' },
   meta: { color: t.dim, fontSize: 12.5, marginTop: 1 },
-  amt: { color: t.text, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  amt: { color: t.text, fontSize: 15, fontWeight: '700', fontFamily: mono },
   fab: { position: 'absolute', right: 22, bottom: 26 },
   fabIn: { width: 60, height: 60, borderRadius: 18, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
 });
