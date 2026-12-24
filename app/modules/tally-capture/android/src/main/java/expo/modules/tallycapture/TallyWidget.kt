@@ -29,7 +29,8 @@ class TallyWidget : AppWidgetProvider() {
       if (open != null) v.setOnClickPendingIntent(R.id.tally_root, PendingIntent.getActivity(c, 7, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
       // The + button opens the Add sheet directly (the app reads tally://add when it comes to the front).
       if (open != null) {
-        val add = Intent(open).setData(Uri.parse("tally://add")).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        // React Native only hands a link to JS when the action is VIEW.
+        val add = Intent(Intent.ACTION_VIEW, Uri.parse("tally://add")).setComponent(open.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         v.setOnClickPendingIntent(R.id.tally_add, PendingIntent.getActivity(c, 8, add, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
       }
       return v
