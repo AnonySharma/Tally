@@ -15,6 +15,11 @@ const range = (p: Period, now: Date, txns: Txn[]): [number, number, number, numb
   return [startOfDay(new Date(first)), today + DAY, 0, 0];
 };
 
+/** Spends under this many rupees count as small ones that add up. */
+export const MICRO_LIMIT = 200;
+/** Late night runs from 10 PM until 5 AM. */
+export const isLateNight = (ts: number) => { const h = new Date(ts).getHours(); return h >= 22 || h < 5; };
+
 export function compute(txns: Txn[], accounts: Account[], config: Config, p: Period, includeMoves: boolean, now = new Date()) {
   const moves = moveTags(config);
   const usable = txns.filter(t => t.tag && (includeMoves || !moves.has(t.tag)));
@@ -50,8 +55,12 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
     const back = all.filter(t => t.settled).reduce((n, t) => n + t.amount - (t.share ?? t.amount), 0);
     return { name: r.key as string, paid: r.v, mine: mineSum, owed, back, openIds: open.map(t => t.id), settledIds: all.filter(t => t.settled && t.amount > (t.share ?? t.amount)).map(t => t.id), n: r.n };
   });
+  // Habits: when and how small. Late night uses payments caught from notifications only, since a hand-added entry's time is
+  // when it was typed, not when the money left.
+  const tally = (xs: Txn[]) => ({ n: xs.length, v: xs.reduce((n, t) => n + mine(t), 0) });
+  const habits = { late: tally(inRange.filter(t => t.source === 'notif' && isLateNight(t.ts))), micro: tally(inRange.filter(t => mine(t) > 0 && mine(t) < MICRO_LIMIT)) };
   const biggest = inRange.reduce<Txn | null>((m, t) => (!m || share(t) > share(m) ? t : m), null);
-  return { count: inRange.length, spent, gross, owed: groups.reduce((n, g) => n + g.owed, 0), prev, days, perDay: spent / days, bars, cats, merchants, byAccount, groups, biggest };
+  return { count: inRange.length, spent, gross, owed: groups.reduce((n, g) => n + g.owed, 0), prev, days, perDay: spent / days, bars, cats, merchants, byAccount, groups, habits, biggest };
 }
 
 

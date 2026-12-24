@@ -4,7 +4,7 @@ import { ArrowDownRight, ArrowUpRight, Check, Receipt } from 'lucide-react-nativ
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { ICONS, moveTags, tagIn, useConfig } from '../config';
-import { bySection, compute, SECTION_COLORS, subscriptions, type Period } from '../insights';
+import { bySection, compute, MICRO_LIMIT, SECTION_COLORS, subscriptions, type Period } from '../insights';
 import { rupees } from '../format';
 import { Badge } from '../components/AccountsEditor';
 import { mono, onPaper, useStyles, useTheme, type Theme } from '../theme';
@@ -171,6 +171,24 @@ export function Insights({ txns, accounts, onClose, onSettle, onSummary }: { txn
                     <Text style={p.catVal}>{rupees(m.v)}</Text>
                   </View>
                 ))}
+              </Slip>
+            )}
+            {(d.habits.late.n > 0 || d.habits.micro.n > 0) && (
+              <Slip style={s.slip}>
+                <Cap>Habits</Cap>
+                <Rule style={{ marginVertical: 8 }} />
+                {d.habits.late.n > 0 && (
+                  <View style={p.gRow}>
+                    <View style={{ flex: 1 }}><Text style={p.catName}>Late-night spends</Text><Text style={p.catMeta}>{d.habits.late.n} between 10 PM and 5 AM · {pct(d.habits.late.v)}% of the total</Text></View>
+                    <Text style={p.catVal}>{rupees(d.habits.late.v)}</Text>
+                  </View>
+                )}
+                {d.habits.micro.n > 0 && (
+                  <View style={p.gRow}>
+                    <View style={{ flex: 1 }}><Text style={p.catName}>Small spends</Text><Text style={p.catMeta}>{d.habits.micro.n} under {rupees(MICRO_LIMIT)} · {pct(d.habits.micro.v)}% of the total</Text></View>
+                    <Text style={p.catVal}>{rupees(d.habits.micro.v)}</Text>
+                  </View>
+                )}
               </Slip>
             )}
             {subs.length > 0 && (
