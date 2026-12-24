@@ -31,6 +31,18 @@ class TallyListener : NotificationListenerService() {
     Notifier.postNew(this, txn.getString("id"), parsed.amount, parsed.merchant)
   }
 
+  /** Android 14+ lets people swipe away ongoing notifications. These two are meant to stay, so put them back. */
+  override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
+    if (sbn.packageName != packageName) return
+    if (reason != REASON_CANCEL && reason != REASON_CANCEL_ALL) return // our own cancel() calls are not swipes
+    try {
+      when (sbn.id) {
+        Notifier.QUICK_ID -> Notifier.refreshQuick(this)
+        Notifier.SUMMARY_ID -> Notifier.refreshSummary(this, Store.pending(this))
+      }
+    } catch (e: Exception) { android.util.Log.w("Tally", "could not restore a notification: ${e.javaClass.simpleName}") }
+  }
+
   /** OEM battery managers and app updates can unbind the listener; ask to be bound again or capture silently stops. */
   override fun onListenerDisconnected() {
     super.onListenerDisconnected()
@@ -41,5 +53,6 @@ class TallyListener : NotificationListenerService() {
     super.onListenerConnected()
     Upi.refresh(this)
     Notifier.refreshSummary(this, Store.pending(this)) // restore the ongoing reminder after a reboot
+    Notifier.refreshQuick(this)
   }
 }

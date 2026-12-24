@@ -73,6 +73,8 @@ class TallyCaptureModule : Module() {
 
     Function("isTracking") { Store.tracking(ctx) }
     Function("setTracking") { on: Boolean -> Store.setTracking(ctx, on) }
+    Function("isQuickAdd") { Store.quickAdd(ctx) }
+    Function("setQuickAdd") { on: Boolean -> Store.setQuickAdd(ctx, on); Notifier.refreshQuick(ctx) }
 
     Function("hasAccess") { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
     Function("openAccessSettings") { launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }

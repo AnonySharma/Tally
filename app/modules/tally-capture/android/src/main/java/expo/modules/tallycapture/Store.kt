@@ -23,6 +23,9 @@ object Store {
   /** Off = the notification listener ignores everything (payments are then added by hand). On by default. */
   fun tracking(c: Context): Boolean = prefs(c).getBoolean("track", true)
   fun setTracking(c: Context, on: Boolean) { prefs(c).edit().putBoolean("track", on).apply() }
+  /** An always-there notification whose tap opens the Add sheet. Off until the user asks for it. */
+  fun quickAdd(c: Context): Boolean = prefs(c).getBoolean("quickadd", false)
+  fun setQuickAdd(c: Context, on: Boolean) { prefs(c).edit().putBoolean("quickadd", on).apply() }
 
   @Synchronized fun json(c: Context): String = prefs(c).getString(KEY, "[]") ?: "[]"
 

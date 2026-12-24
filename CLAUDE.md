@@ -47,3 +47,4 @@ The phone must be awake and unlocked for adb installs and screenshots.
 - Ledger: `Store.MAX` is 20000 (dropping rows makes balances drift). `restoreTxns` sanitises rows and returns the count kept. `isDuplicate` merges only on equal refs or tight same-source windows; two different UPI apps are never merged.
 - Parser: payments from chat/mail apps (`NOT_PAYMENT_APPS`), incoming money, dues and promos are rejected. Any new rule needs a case in `ParserTest.kt`.
 - Backup: `allowBackup=false` plus `data_extraction_rules.xml` exclude everything, including device transfer.
+- Standing notifications: "N to tag" (id 1) and the optional quick-add one (id 2, `Store.quickAdd`, opens `tally://add`) are ongoing, but Android 14+ lets users swipe those away. `TallyListener.onNotificationRemoved` re-posts them on a user swipe (REASON_CANCEL/CANCEL_ALL only, so our own `cancel()` is not undone). This needs notification access to be granted.
