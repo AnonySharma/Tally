@@ -18,6 +18,8 @@ import { Settings } from './src/screens/Settings';
 import { ConfigCtx, parseConfig, type Cat, type Config, type Review } from './src/config';
 import { Intro } from './src/screens/Intro';
 import { Insights } from './src/screens/Insights';
+import { History } from './src/screens/History';
+import { Summary } from './src/screens/Summary';
 import { Lock } from './src/screens/Lock';
 import { dueRecurring, monthKey } from './src/recurring';
 import { nudges } from './src/budgets';
@@ -188,10 +190,12 @@ function Root() {
           <Nightly onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={finishNightly} />
         ) : (
           <>
-            <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={openAdd} onAccounts={() => setEditingAccounts(true)} onSettings={() => push('settings')} onInsights={() => push('insights')} />
+            <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={openAdd} onAccounts={() => setEditingAccounts(true)} onSettings={() => push('settings')} onInsights={() => push('insights')} onHistory={() => push('history')} onSummary={() => push('summary')} />
             {layers.map(l => (
               <Layer key={l}>
-                {l === 'insights' ? <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={pop} />
+                {l === 'insights' ? <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={pop} onSummary={() => push('summary')} />
+                  : l === 'history' ? <History txns={txns} accounts={accounts} onEdit={setEditing} onClose={pop} />
+                  : l === 'summary' ? <Summary txns={txns} accounts={accounts} onClose={pop} />
                   : l === 'settings' ? <Settings backRef={settingsBack} accounts={accounts} onRestore={restore} onIntro={() => push('intro')} onInsights={() => push('insights')} onClose={pop} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => push('preview')} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
                   : l === 'preview' ? <Nightly preview onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={pop} />
                   : <Intro onDone={endIntro} firstRun={false} act={introAct} />}
@@ -216,7 +220,7 @@ function Root() {
   );
 }
 
-type Layer = 'settings' | 'insights' | 'preview' | 'intro';
+type Layer = 'settings' | 'insights' | 'preview' | 'intro' | 'history' | 'summary';
 /** A screen laid over home. Opaque, so the screen beneath never shows through. */
 function Layer({ children }: { children: React.ReactNode }) {
   const t = useTheme();

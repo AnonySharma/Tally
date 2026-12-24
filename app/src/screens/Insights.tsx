@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { ArrowDownRight, ArrowUpRight, Check } from 'lucide-react-native';
+import { ArrowDownRight, ArrowUpRight, Check, Receipt } from 'lucide-react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { ICONS, tagIn, useConfig } from '../config';
@@ -10,7 +10,7 @@ import { Badge } from '../components/AccountsEditor';
 import { mono, onPaper, useStyles, useTheme, type Theme } from '../theme';
 import { Legend, Pie, type Slice } from '../components/Donut';
 import { bankStyle } from '../accounts';
-import { Cap, Header, Rule, Seg, Slip, Stamp, Text } from '../ui';
+import { Cap, Header, IconBtn, Rule, Seg, Slip, Stamp, Text } from '../ui';
 
 const PERIODS: { id: Period; label: string }[] = [{ id: 'month', label: 'This month' }, { id: '30d', label: '30 days' }, { id: 'all', label: 'All time' }];
 type View_ = 'cat' | 'sec';
@@ -21,7 +21,7 @@ const SAMPLE: Slice[] = [
   { value: 18, color: SECTION_COLORS[2], label: 'Home & Bills' }, { value: 14, color: SECTION_COLORS[3], label: 'Shopping' }, { value: 12, color: SECTION_COLORS[4], label: 'Life & Fun' },
 ];
 
-export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; accounts: Account[]; onClose: () => void; onSettle: (ids: string[], settled: boolean) => void }) {
+export function Insights({ txns, accounts, onClose, onSettle, onSummary }: { txns: Txn[]; accounts: Account[]; onClose: () => void; onSettle: (ids: string[], settled: boolean) => void; onSummary: () => void }) {
   const s = useStyles(mk);
   const p = useStyles(mkPaper);
   const t = useTheme();
@@ -50,7 +50,7 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
 
   return (
     <View style={s.wrap}>
-      <Header title="Insights" onBack={onClose} />
+      <Header title="Insights" onBack={onClose} right={<IconBtn icon={Receipt} label="Month bill" onPress={onSummary} />} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
         <Seg options={PERIODS} value={period} onChange={setPeriod} style={{ marginBottom: 16 }} />
 

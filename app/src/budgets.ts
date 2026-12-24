@@ -4,12 +4,13 @@ import type { Config } from './config';
 import { rupees } from './format';
 
 const monthStart = (now: Date) => new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+const monthEnd = (now: Date) => new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
 
-/** What I've spent in these categories so far this calendar month (my share, less refunds). */
+/** What I've spent in these categories during the calendar month of `now` (my share, less refunds). */
 export function spendIn(txns: Txn[], tags: string[], now = new Date()): number {
-  const from = monthStart(now);
+  const from = monthStart(now), to = monthEnd(now);
   const set = new Set(tags);
-  return txns.filter(t => !!t.tag && set.has(t.tag) && t.ts >= from).reduce((n, t) => n + mine(t), 0);
+  return txns.filter(t => !!t.tag && set.has(t.tag) && t.ts >= from && t.ts < to).reduce((n, t) => n + mine(t), 0);
 }
 export const monthSpend = (txns: Txn[], tag: string, now = new Date()) => spendIn(txns, [tag], now);
 

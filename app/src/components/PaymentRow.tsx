@@ -1,0 +1,37 @@
+import React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import type { Txn } from '../../modules/tally-capture/src';
+import { ICONS, tagIn, useConfig } from '../config';
+import { mono, useStyles, useTheme, type Theme } from '../theme';
+import { ago, rupees } from '../format';
+import { Text } from '../ui';
+
+/** One tagged payment on the desk: icon in its category colour, merchant, category and when, my share on the right. */
+export function PaymentRow({ txn, onPress, when }: { txn: Txn; onPress: (t: Txn) => void; when?: string }) {
+  const s = useStyles(mk);
+  const t = useTheme();
+  const { config } = useConfig();
+  const tag = tagIn(config, txn.tag);
+  const Icon = ICONS[tag?.icon ?? 'dots'];
+  return (
+    <Pressable onPress={() => onPress(txn)} style={s.row} accessibilityRole="button" accessibilityLabel={`${txn.merchant}, ${rupees(txn.amount)}, ${tag?.label ?? txn.tag}. Change tag`}>
+      <View style={[s.dot, { backgroundColor: (tag?.color ?? t.faint) + '26', borderColor: (tag?.color ?? t.faint) + '77' }]}>{tag && <Icon size={17} color={tag.color} strokeWidth={2.3} />}</View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.merchant} numberOfLines={1}>{txn.merchant}</Text>
+        <Text style={s.meta} numberOfLines={1}>{tag?.label ?? txn.tag}{txn.group ? ` · ${txn.group}` : ''} · {when ?? ago(txn.ts)}</Text>
+      </View>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={s.amt}>{rupees(txn.share ?? txn.amount)}</Text>
+        {txn.share != null && txn.share < txn.amount && <Text style={s.meta}>of {rupees(txn.amount)}</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
+const mk = (t: Theme) => StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
+  dot: { width: 38, height: 38, borderRadius: 4, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  merchant: { color: t.text, fontWeight: '600', fontSize: 15 },
+  meta: { color: t.dim, fontFamily: mono, fontSize: 11.5, marginTop: 1 },
+  amt: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 15 },
+});

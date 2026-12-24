@@ -1,25 +1,27 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { BarChart3, Plus, Settings, X } from 'lucide-react-native';
+import { BarChart3, ChevronRight, History, Plus, Settings, X } from 'lucide-react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { BalanceCards } from '../components/BalanceCards';
+import { PaymentRow } from '../components/PaymentRow';
 import { mine } from '../accounts';
 import { budgetRows } from '../budgets';
+import { defaultMonth, monthBill, monthLabel, monthOf, sameMonth } from '../summary';
 import { ICONS, tagIn, useConfig } from '../config';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
-import { ago, rupees } from '../format';
+import { rupees } from '../format';
 import { Barcode, Cap, IconBtn, Leader, Mark, Rule, Slip, Stamp, Text } from '../ui';
 
 type Props = {
   recent: Txn[]; txns: Txn[]; accounts: Account[];
   onEdit: (t: Txn) => void; onAdd: (sectionId?: string) => void; onAccounts: () => void;
-  onSettings: () => void; onInsights: () => void; onBalance: (id: string, bal: number) => void;
+  onSettings: () => void; onInsights: () => void; onHistory: () => void; onSummary: () => void; onBalance: (id: string, bal: number) => void;
 };
 
 /** Shown when nothing is waiting: a stack of bills on the desk. The earlier list exists only so a mis-tap can be fixed. */
-export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onInsights, onBalance }: Props) {
+export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onInsights, onHistory, onSummary, onBalance }: Props) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config } = useConfig();
@@ -30,6 +32,15 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
   const todayIds = new Set(todays.map(x => x.id));
   const earlier = recent.filter(x => !todayIds.has(x.id));
   const rows = budgetRows(txns, config).slice(0, 4);
+  // The first week of a month, last month's bill is ready.
+  const bill = useMemo(() => {
+    const now = new Date();
+    if (now.getDate() > 7) return null;
+    const m = defaultMonth(txns, now);
+    if (sameMonth(m, monthOf(now))) return null;
+    const b = monthBill(txns, accounts, config, m, now);
+    return b.d.count > 0 ? { label: monthLabel(m), spent: b.d.spent } : null;
+  }, [txns, accounts, config]);
 
   // The menu is a layer of its own: hardware Back closes it before anything else.
   useEffect(() => {
@@ -49,32 +60,19 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
             <View style={s.bar}>
               <View style={s.brandRow}><Mark size={26} color={t.text} /><Text style={s.brand} accessibilityRole="header">TALLY</Text></View>
               <View style={s.icons}>
+                <IconBtn icon={History} label="History and search" onPress={onHistory} />
                 <IconBtn icon={BarChart3} label="Insights" onPress={onInsights} />
                 <IconBtn icon={Settings} label="Settings" onPress={onSettings} />
               </View>
             </View>
             <Slip style={s.slip}><TodayBill todays={todays} onEdit={onEdit} /></Slip>
+            {bill && <Slip style={s.slip}><BillLink label={bill.label} spent={bill.spent} onPress={onSummary} /></Slip>}
             <Slip style={s.slip}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} /></Slip>
             {rows.length > 0 && <Slip style={s.slip}><BudgetsBill rows={rows} /></Slip>}
             {earlier.length > 0 && <Cap style={s.section}>Earlier · tap to fix a tag</Cap>}
           </View>
         }
-        renderItem={({ item }) => {
-          const tag = tagIn(config, item.tag); const Icon = ICONS[tag?.icon ?? 'dots'];
-          return (
-            <Pressable onPress={() => onEdit(item)} style={s.row} accessibilityRole="button" accessibilityLabel={`${item.merchant}, ${rupees(item.amount)}, ${item.tag}. Change tag`}>
-              <View style={[s.dot, { backgroundColor: (tag?.color ?? t.faint) + '26', borderColor: (tag?.color ?? t.faint) + '77' }]}>{tag && <Icon size={17} color={tag.color} strokeWidth={2.3} />}</View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.merchant} numberOfLines={1}>{item.merchant}</Text>
-                <Text style={s.meta} numberOfLines={1}>{tag?.label ?? item.tag}{item.group ? ` · ${item.group}` : ''} · {ago(item.ts)}</Text>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={s.amt}>{rupees(item.share ?? item.amount)}</Text>
-                {item.share != null && item.share < item.amount && <Text style={s.meta}>of {rupees(item.amount)}</Text>}
-              </View>
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => <PaymentRow txn={item} onPress={onEdit} />}
       />
       {menu && (
         <Animated.View entering={FadeIn.duration(140)} style={StyleSheet.absoluteFill}>
@@ -141,6 +139,21 @@ function TodayBill({ todays, onEdit }: { todays: Txn[]; onEdit: (t: Txn) => void
   );
 }
 
+/** A line on the desk, first week of the month: last month's bill is ready. */
+function BillLink({ label, spent, onPress }: { label: string; spent: number; onPress: () => void }) {
+  const s = useStyles(mkSlip);
+  const t = useTheme();
+  return (
+    <Pressable onPress={onPress} style={s.billLink} accessibilityRole="button" accessibilityLabel={`${label} bill, ${rupees(spent)} spent. Open`}>
+      <View style={{ flex: 1 }}>
+        <Cap>{label} bill is ready</Cap>
+        <Text style={s.billVal}>{rupees(spent)} spent</Text>
+      </View>
+      <ChevronRight size={20} color={t.dim} />
+    </Pressable>
+  );
+}
+
 function BudgetsBill({ rows }: { rows: ReturnType<typeof budgetRows> }) {
   const s = useStyles(mkSlip);
   const t = useTheme();
@@ -177,6 +190,8 @@ const mkSlip = (t: Theme) => StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
   statusText: { color: t.dim, fontFamily: mono, fontSize: 12.5, flex: 1 },
   serial: { color: t.faint, fontFamily: mono, fontSize: 11, letterSpacing: 2, textAlign: 'center', marginTop: 6 },
+  billLink: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  billVal: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 17, marginTop: 4 },
   bud: { marginBottom: 12 },
   budTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   budName: { color: t.text, fontWeight: '600', fontSize: 14.5, flexShrink: 1 },
@@ -193,11 +208,6 @@ const mk = (t: Theme) => StyleSheet.create({
   icons: { flexDirection: 'row', gap: 10 },
   slip: { marginBottom: 18 },
   section: { marginTop: 4, marginBottom: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
-  dot: { width: 38, height: 38, borderRadius: 4, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  merchant: { color: t.text, fontWeight: '600', fontSize: 15 },
-  meta: { color: t.dim, fontFamily: mono, fontSize: 11.5, marginTop: 1 },
-  amt: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 15 },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: t.scrim },
   dial: { position: 'absolute', right: 16, bottom: 104, alignItems: 'flex-end' },
   dialHead: { alignSelf: 'flex-end', paddingHorizontal: 4, paddingBottom: 2 },

@@ -4,7 +4,7 @@ Tally is a native Android app (Expo SDK 58, React Native 0.88, TypeScript, plus 
 
 ## Layout
 - `app/App.tsx`: root. Screen chain: Intro -> Setup (permissions) -> Onboarding (accounts) -> Gate (tag queue, blocks the app) -> Nightly check -> Insights / Settings / Clear (home).
-- `app/src/`: screens, components, `config.tsx` (user config, parseConfig, learnedTag), `accounts.ts` (balanceOf, mine, debit), `insights.ts` (compute, subscriptions), `budgets.ts`, `recurring.ts`, `theme.tsx` (tokens and `useStyles`), `exporter.ts`.
+- `app/src/`: screens, components, `config.tsx` (user config, parseConfig, learnedTag), `accounts.ts` (balanceOf, mine, debit), `insights.ts` (compute, subscriptions), `budgets.ts` (spend is bounded to the calendar month of `now`, so past months work), `history.ts` (search and filters), `summary.ts` (month bill), `recurring.ts`, `theme.tsx` (tokens and `useStyles`), `exporter.ts`.
 - `app/modules/tally-capture/`: Kotlin module. `Parser.kt` (pure, JVM tested), `Store.kt` (SharedPreferences JSON ledger), `TallyListener.kt`, `Notifier.kt`, `Review.kt` (nightly alarm), `Upi.kt` (UPI app discovery), `TallyWidget.kt`. JS API in `src/index.ts`.
 - `app/android/`: committed prebuild. `tools/make_icons.py`: regenerates `app/assets` icons.
 
@@ -25,7 +25,7 @@ The phone must be awake and unlocked for adb installs and screenshots.
 - Do not add features the user did not ask for. The product is "tag every payment".
 - Money maths lives in `accounts.ts` (`mine`, `debit`, `balanceOf`) and `insights.ts`. Reuse them, do not recompute `share ?? amount` ad hoc.
 - Look: the "bill" theme. The desk is the app background and paper slips lie on it (`Slip` in `src/ui.tsx`, which switches children to paper colours via `onPaper`). Content inside a `Slip` needs paper styles: a child component calling `useStyles(mk)`, or `useStyles((t) => mk(onPaper(t)))`. Import `Text`/`TextInput` from `src/ui`, not `react-native`: they map to bundled IBM Plex (`android/app/src/main/assets/fonts`, OFL).
-- Navigation: `App.tsx` keeps a layer stack (settings, insights, preview, intro) over home; one BackHandler pops it. Settings sub-pages handle Back through `backRef`.
+- Navigation: `App.tsx` keeps a layer stack (settings, insights, preview, intro, history, summary) over home; one BackHandler pops it. Settings sub-pages handle Back through `backRef`.
 - Sections are the chips above the category grid; each has its own generated "Other" category. Split groups (`config.groups`) are for group bills. Budgets exist per category and per section.
 - Styling: use `useStyles(mk)` with theme tokens, never hard-coded colours (category colours are data). Motion is short fades, no springs or bounce. Figures use the `mono` font.
 - Parser changes need a case in `ParserTest.kt`.
