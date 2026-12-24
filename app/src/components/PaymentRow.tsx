@@ -14,7 +14,7 @@ export function PaymentRow({ txn, onPress, onLongPress, selected, when }: { txn:
   const t = useTheme();
   const { config } = useConfig();
   const tag = tagIn(config, txn.tag);
-  const Icon = ICONS[tag?.icon ?? 'dots'];
+  const Icon = ICONS[tag?.icon ?? 'dots'] ?? ICONS.dots;
   return (
     <Pressable onPress={() => onPress(txn)} onLongPress={onLongPress ? () => onLongPress(txn) : undefined} delayLongPress={350}
       style={[s.row, selected && s.rowOn]} accessibilityRole={selected != null ? 'checkbox' : 'button'} accessibilityState={selected != null ? { checked: selected } : undefined}

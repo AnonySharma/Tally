@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Plus } from 'lucide-react-native';
@@ -65,7 +65,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
   const [group, setGroup] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const { config } = useConfig();
+  const { config, setConfig } = useConfig();
   const suggest = learnedTag(history, t.merchant) ?? suggestFor(config, t.merchant);
 
   const pick = (id: string) => {
@@ -73,8 +73,9 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
     if (group) setTag(id); else onDone(t.id, id, account, t.amount, { note });
   };
 
+  // Scrolls when the screen is short or the font is large, so Done and the keypad are never cut off behind the wall.
   return (
-    <>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <View style={s.hero}>
         <Animated.View entering={FadeInRight.duration(220)} exiting={FadeOutLeft.duration(150)} style={{ alignSelf: 'stretch' }}>
           <Slip><Bill txn={t} /></Slip>
@@ -83,7 +84,11 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
       </View>
 
       {tag && account ? (
-        <SplitPanel amount={t.amount} onBack={() => setTag(null)} onDone={(share, grp) => onDone(t.id, tag, account, share, { note, group: grp ?? undefined })} />
+        <SplitPanel amount={t.amount} onBack={() => setTag(null)} onDone={(share, grp, people) => {
+          // An equal split remembers its head-count, for that group and as the last one used (same as the Add sheet).
+          if (people) setConfig({ ...config, groupPeople: { ...config.groupPeople, ...(grp ? { [grp]: people } : {}), '': people } });
+          onDone(t.id, tag, account, share, { note, group: grp ?? undefined });
+        }} />
       ) : (
         <>
           <Cap style={s.label} color={account ? undefined : th.danger}>{account ? 'Paid from' : 'Paid from: pick one'}</Cap>
@@ -94,7 +99,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
           <TagGrid onPick={pick} disabled={!account} suggest={suggest} maxHeight={250} />
         </>
       )}
-    </>
+    </ScrollView>
   );
 }
 

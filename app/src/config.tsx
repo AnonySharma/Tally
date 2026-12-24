@@ -496,6 +496,26 @@ export function withOthers(tags: Cat[], sections: Section[]): { tags: Cat[]; sec
   });
   return { tags: out, sections: next };
 }
+/** `base` if no one has it yet, else base 2, base 3, ... : ids must never collide, or edits and deletes hit two categories. */
+export function uniqueId(base: string, taken: Iterable<string>): string {
+  const set = new Set(taken);
+  let id = base, n = 2;
+  while (set.has(id)) id = `${base} ${n++}`;
+  return id;
+}
+
+/** Removes categories everywhere they are referenced: sections, budgets and recurring payments. Past payments keep their tag. */
+export function withoutCats(c: Config, ids: string[]): Config {
+  const gone = new Set(ids);
+  return {
+    ...c,
+    tags: c.tags.filter((x) => !gone.has(x.id)),
+    sections: c.sections.map((x) => ({ ...x, tags: x.tags.filter((i) => !gone.has(i)), other: x.other && gone.has(x.other) ? null : x.other })),
+    budgets: Object.fromEntries(Object.entries(c.budgets).filter(([k]) => !gone.has(k))),
+    recurring: c.recurring.filter((r) => !gone.has(r.tag)),
+  };
+}
+
 /** Category ids that are money moving around rather than spending (Section.moves). */
 export const moveTags = (c: { sections: Section[] }): Set<string> => new Set(c.sections.filter((s) => s.moves).flatMap((s) => s.tags));
 

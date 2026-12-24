@@ -48,7 +48,7 @@ export function TagGrid({ onPick, selected, suggest, compact, disabled, maxHeigh
     : (section?.tags ?? []).map(id => byId.get(id)).filter((t): t is Cat => !!t));
 
   if (creating) return (
-    <ScrollView style={{ maxHeight: maxHeight ? maxHeight + 60 : undefined }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <ScrollView nestedScrollEnabled style={{ maxHeight: maxHeight ? maxHeight + 60 : undefined }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <CategoryForm submit="Create and use" existing={config.tags.map(t => t.label.toLowerCase())} onCancel={() => setCreating(false)}
         onSubmit={c => { addTag(c, section ? active : undefined); setCreating(false); onPick(c.id); }} />
     </ScrollView>

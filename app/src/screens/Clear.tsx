@@ -139,7 +139,7 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
               onContentSizeChange={(_w, h) => { content.current = h; off.current = Math.max(0, h - vp.current.h); list.current?.scrollToEnd({ animated: false }); }}>
               <View style={s.dialHead}><Text style={s.dialCap}>ADD TO SECTION</Text></View>
               {[...config.sections].reverse().map(sec => {
-                const first = tagIn(config, sec.tags[0]); const Icon = ICONS[first?.icon ?? 'dots'];
+                const first = tagIn(config, sec.tags[0]); const Icon = ICONS[first?.icon ?? 'dots'] ?? ICONS.dots;
                 return (
                   <Pressable key={sec.id} onPress={() => { setMenu(false); onAdd(sec.id); }} style={[s.opt, hot === sec.id && s.optHot]} accessibilityRole="button" accessibilityLabel={`Add a payment to ${sec.name}`}
                     onLayout={e => { rects.current[sec.id] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }; }}>

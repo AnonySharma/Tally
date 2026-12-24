@@ -79,7 +79,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   // Short content hugs the bottom; on a small screen it scrolls instead of being cut off.
   const bottom = { flexGrow: 1, justifyContent: 'flex-end' } as const;
   return (
-    <Sheet visible={visible} onClose={onClose} tall={ADD_HEIGHT}>
+    <Sheet visible={visible} onClose={onClose} onBack={step === 'split' ? () => setStep('details') : step === 'details' ? () => setStep('amount') : undefined} tall={ADD_HEIGHT}>
       {step === 'split' ? (
         <View style={{ flex: 1 }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={bottom} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -133,11 +133,17 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
   const [note, setNote] = useState('');
   const [refund, setRefund] = useState('');
   useEffect(() => { setAccount(txn?.account ?? null); setNote(txn?.note ?? ''); setRefund(txn?.refund ? String(txn.refund) : ''); }, [txn?.id]);
+  const money = (t: Txn) => Math.min(t.amount, Number(refund) || 0);
+  // Closing keeps a refund, note or account change that was typed, instead of silently throwing it away.
+  const close = () => {
+    if (txn?.tag && (money(txn) !== (txn.refund ?? 0) || note !== (txn.note ?? '') || account !== txn.account)) onPick(txn.tag, account, note, money(txn));
+    else onClose();
+  };
   return (
-    <Sheet visible={!!txn} onClose={onClose}>
+    <Sheet visible={!!txn} onClose={close}>
       {txn && (
         <View style={{ flexShrink: 1 }}>
-          <View style={s.head}><Cap style={{ flex: 1 }}>Change tag</Cap><IconBtn icon={X} size={44} label="Close" onPress={onClose} /></View>
+          <View style={s.head}><Cap style={{ flex: 1 }}>Change tag</Cap><IconBtn icon={X} size={44} label="Close" onPress={close} /></View>
           <Text style={s.amountSm}>{rupees(txn.amount)}</Text>
           <Text style={s.sub}>{txn.merchant}{txn.share != null && txn.share < txn.amount ? ` · your share ${rupees(txn.share)}` : ''}</Text>
           <Rule style={{ marginVertical: 4 }} />
@@ -151,7 +157,7 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
             <Cap style={s.label}>Paid from</Cap>
             <AccountRow accounts={accounts} value={account} onChange={setAccount} />
             <Cap style={s.label}>Category</Cap>
-            <TagGrid compact maxHeight={236} selected={txn.tag} onPick={x => onPick(x, account, note, Math.min(txn.amount, Number(refund) || 0))} />
+            <TagGrid compact maxHeight={236} selected={txn.tag} onPick={x => onPick(x, account, note, money(txn))} />
             <View style={{ height: 6 }} />
           </ScrollView>
         </View>

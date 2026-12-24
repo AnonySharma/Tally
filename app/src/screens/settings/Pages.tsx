@@ -189,7 +189,7 @@ function BudgetList({ kind, total }: { kind: 'cat' | 'sec'; total: number }) {
             <View style={[s.tile, { backgroundColor: c.color + '26' }]}><I size={18} color={c.color} /></View>
             <View style={{ flex: 1 }}><Text style={s.rowLabel} numberOfLines={1}>{c.label}</Text>{!!c.sub && <Text style={s.sub}>{c.sub}</Text>}</View>
             <Text style={s.rowValue}>₹</Text>
-            <TextInput defaultValue={c.limit ? String(c.limit) : ''} onEndEditing={e => set(c.id, e.nativeEvent.text)} keyboardType="number-pad" placeholder="No limit" placeholderTextColor={t.faint} accessibilityLabel={`Monthly limit for ${c.label}`} style={[s.input, { width: 108, textAlign: 'right', fontFamily: mono }]} />
+            <TextInput defaultValue={c.limit ? String(c.limit) : ''} onChangeText={v => set(c.id, v)} keyboardType="number-pad" placeholder="No limit" placeholderTextColor={t.faint} accessibilityLabel={`Monthly limit for ${c.label}`} style={[s.input, { width: 108, textAlign: 'right', fontFamily: mono }]} />
           </View>
         );
       })}

@@ -141,11 +141,12 @@ export function Intro({ onDone, act, firstRun }: { onDone: () => void; act: Perm
   const next = () => {
     Haptics.selectionAsync().catch(() => {});
     if (last) return onDone();
+    setIdx(idx + 1); // don't wait for the scroll-end event: Next must always advance
     ref.current?.scrollTo({ x: (idx + 1) * width, animated: true });
   };
   return (
     <View style={s.wrap}>
-      <View style={s.top}>{!last ? <Pressable onPress={() => ref.current?.scrollTo({ x: (SLIDES.length - 1) * width, animated: true })} style={s.skipBtn} accessibilityRole="button"><Text style={s.skip}>{firstRun ? 'Skip to permissions' : 'Skip'}</Text></Pressable> : <View />}</View>
+      <View style={s.top}>{!last ? <Pressable onPress={() => { setIdx(SLIDES.length - 1); ref.current?.scrollTo({ x: (SLIDES.length - 1) * width, animated: true }); }} style={s.skipBtn} accessibilityRole="button"><Text style={s.skip}>{firstRun ? 'Skip to permissions' : 'Skip'}</Text></Pressable> : <View />}</View>
       <Animated.ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={16} style={{ flex: 1 }}
         onMomentumScrollEnd={e => setIdx(Math.round(e.nativeEvent.contentOffset.x / width))}>
         {SLIDES.map((_, i) => <Slide key={i} i={i} x={x} w={width} perms={perms} act={act} />)}

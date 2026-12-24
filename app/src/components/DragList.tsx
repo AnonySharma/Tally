@@ -24,7 +24,7 @@ export function DragList<T>({ items, keyOf, rowHeight: H, onReorder, renderItem,
   const [active, setActive] = useState<string | null>(null);
   const [hover, setHover] = useState(0);
   const dy = useSharedValue(0);
-  const st = useRef({ from: 0, hover: 0, y0: 0, off0: 0, off: 0, finger: 0, top: 0, h: 0, items, timer: null as any });
+  const st = useRef({ from: 0, hover: 0, y0: 0, off0: 0, off: 0, finger: 0, top: 0, h: 0, content: 0, items, timer: null as any });
   st.current.items = items;
 
   const stop = () => { if (st.current.timer) clearInterval(st.current.timer); st.current.timer = null; };
@@ -53,7 +53,7 @@ export function DragList<T>({ items, keyOf, rowHeight: H, onReorder, renderItem,
       let step = 0;
       if (el.finger < el.top + EDGE) step = -Math.ceil((el.top + EDGE - el.finger) / 6);
       else if (el.finger > el.top + el.h - EDGE) step = Math.ceil((el.finger - (el.top + el.h - EDGE)) / 6);
-      if (step) { el.off = Math.max(0, el.off + step); scroll.current?.scrollTo({ y: el.off, animated: false }); update(); }
+      if (step) { el.off = Math.min(Math.max(0, el.content - el.h), Math.max(0, el.off + step)); scroll.current?.scrollTo({ y: el.off, animated: false }); update(); }
     }, 16);
   };
   const end = () => {
@@ -65,7 +65,7 @@ export function DragList<T>({ items, keyOf, rowHeight: H, onReorder, renderItem,
 
   return (
     <ScrollView ref={scroll} onLayout={measure} scrollEnabled={active === null} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
-      onScroll={e => { st.current.off = e.nativeEvent.contentOffset.y; }} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }}>
+      onScroll={e => { st.current.off = e.nativeEvent.contentOffset.y; }} onContentSizeChange={(_w, h) => { st.current.content = h; }} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }}>
       {header}
       <View style={{ height: items.length * H }}>
         {items.map((it, i) => {

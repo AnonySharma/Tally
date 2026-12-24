@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ChevronRight, Search, X } from 'lucide-react-native';
 import { DragList } from '../../components/DragList';
 import { CategoryForm } from '../../components/CategoryForm';
 import { FormSheet, Note, Page } from '../../components/SettingsKit';
-import { ICONS, otherLabel, useConfig, withOthers, type Cat, type Section } from '../../config';
+import { ICONS, otherLabel, uniqueId, useConfig, withOthers, withoutCats, type Cat, type Section } from '../../config';
 import { mono, useStyles, useTheme, type Theme } from '../../theme';
 import { Btn, Cap, Chip, IconBtn, Seg, Text, TextInput } from '../../ui';
 
@@ -101,12 +101,13 @@ function CategorySheet({ edit, onClose }: { edit: Cat | 'new'; onClose: () => vo
   const cat = edit === 'new' ? undefined : edit;
   const names = config.tags.map(x => x.label.toLowerCase());
   const save = (c: Cat, ids: string[]) => {
-    const tags = cat ? config.tags.map(x => (x.id === c.id ? c : x)) : [...config.tags, c];
+    const fresh = cat ? c : { ...c, id: uniqueId(c.id, config.tags.map(x => x.id)) };
+    const tags = cat ? config.tags.map(x => (x.id === c.id ? c : x)) : [...config.tags, fresh];
     // Membership follows the chips. A section's own “Other” stays in it no matter what.
     const sections = config.sections.map(x => {
-      const want = ids.includes(x.id) || x.other === c.id;
-      const has = x.tags.includes(c.id);
-      return want && !has ? { ...x, tags: [...x.tags, c.id] } : !want && has ? { ...x, tags: x.tags.filter(i => i !== c.id) } : x;
+      const want = ids.includes(x.id) || x.other === fresh.id;
+      const has = x.tags.includes(fresh.id);
+      return want && !has ? { ...x, tags: [...x.tags, fresh.id] } : !want && has ? { ...x, tags: x.tags.filter(i => i !== fresh.id) } : x;
     });
     setConfig({ ...config, tags, sections });
     onClose();
@@ -114,7 +115,7 @@ function CategorySheet({ edit, onClose }: { edit: Cat | 'new'; onClose: () => vo
   // Deleting a section's Other leaves that section without one (the grid then shows no default for it).
   const remove = () => {
     if (!cat) return;
-    setConfig({ ...config, tags: config.tags.filter(x => x.id !== cat.id), sections: config.sections.map(x => ({ ...x, tags: x.tags.filter(i => i !== cat.id), other: x.other === cat.id ? null : x.other })) });
+    setConfig(withoutCats(config, [cat.id]));
     onClose();
   };
   return (
@@ -175,7 +176,9 @@ function SectionSheet({ edit, onClose }: { edit: Section | 'new'; onClose: () =>
     // The section's generated Other goes with it, unless another section also lists it.
     const o = config.tags.find(c => c.id === sec.other);
     const orphan = !!o && o.label.startsWith('Other · ') && !config.sections.some(x => x.id !== sec.id && x.tags.includes(o.id));
-    setConfig({ ...config, sections: config.sections.filter(x => x.id !== sec.id), tags: orphan ? config.tags.filter(c => c.id !== o!.id) : config.tags });
+    const { [sec.id]: _gone, ...sectionBudgets } = config.sectionBudgets;
+    const rest = { ...config, sections: config.sections.filter(x => x.id !== sec.id), sectionBudgets };
+    setConfig(orphan ? withoutCats(rest, [o!.id]) : rest);
     onClose();
   };
   return (
@@ -222,7 +225,10 @@ function SectionFields({ sec, name, setName, picked, setPicked }: { sec?: Sectio
 function GroupsTab() {
   const s = useStyles(mk); const t = useTheme();
   const { config, setConfig } = useConfig();
-  const remove = (g: string) => { const { [g]: _drop, ...people } = config.groupPeople; setConfig({ ...config, groups: config.groups.filter(x => x !== g), groupPeople: people }); };
+  const remove = (g: string) => Alert.alert(`Delete “${g}”?`, 'Payments already tagged with it keep the name.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete', style: 'destructive', onPress: () => { const { [g]: _drop, ...people } = config.groupPeople; setConfig({ ...config, groups: config.groups.filter(x => x !== g), groupPeople: people }); } },
+  ]);
   return (
     <View style={{ flex: 1 }}>
       <Note style={{ marginBottom: 4 }}>Name the people you split bills with. They show up as chips when you mark a payment as a group bill. Drag to reorder.</Note>

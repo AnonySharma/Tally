@@ -43,7 +43,8 @@ export function History({ txns, accounts, onClose, onEdit, onDelete }: { txns: T
     const h = BackHandler.addEventListener('hardwareBackPress', () => { done(); return true; });
     return () => h.remove();
   }, [sel != null]);
-  const set = (p: Partial<Filters>) => setF(x => ({ ...x, ...p }));
+  // Changing the filter changes what is on screen, so a selection made before it no longer means what it says.
+  const set = (p: Partial<Filters>) => { setF(x => ({ ...x, ...p })); done(); };
   const found = useMemo(() => filterTxns(txns, accounts, config, f), [txns, accounts, config, f]);
   const total = useMemo(() => found.reduce((n, x) => n + mine(x), 0), [found]);
   const items = useMemo<Item[]>(() => byDay(found).flatMap(g => [
@@ -107,7 +108,7 @@ export function History({ txns, accounts, onClose, onEdit, onDelete }: { txns: T
         ListEmptyComponent={
           <View style={s.empty}>
             <Text style={s.emptyText}>{txns.some(x => x.tag) ? 'No payments match.' : 'No tagged payments yet. They show up here once you tag them.'}</Text>
-            {narrowed && <Btn kind="ghost" size="md" label="Clear search and filters" onPress={() => setF(NO_FILTERS)} style={{ marginTop: 14 }} />}
+            {narrowed && <Btn kind="ghost" size="md" label="Clear search and filters" onPress={() => { setF(NO_FILTERS); done(); }} style={{ marginTop: 14 }} />}
           </View>
         }
       />
