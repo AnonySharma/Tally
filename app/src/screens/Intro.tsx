@@ -6,21 +6,21 @@ import { Bell, BellRing, Check, Layers, Lock, Moon, ShieldCheck, Smartphone, Tal
 import * as Haptics from 'expo-haptics';
 import { useStyles, useTheme, type Theme } from '../theme';
 
-const PILLS = [['Chai', '#fbbf24', -92, -70], ['Rent', '#818cf8', 78, -86], ['Fuel', '#f87171', -118, 96], ['Groceries', '#34d399', 40, 112]] as const;
+const PILLS = [['Chai', '#e5b94e', -92, -70], ['Rent', '#a99be0', 78, -86], ['Fuel', '#ef6b5b', -118, 96], ['Groceries', '#7bc59a', 40, 112]] as const;
 
 function Art({ i }: { i: number }) {
   const s = useStyles(mk);
   const t = useTheme();
   if (i === 0) return (
     <View style={s.art}>
-      <LinearGradient colors={['#34d399', '#2dd4bf']} style={s.logo}><Tally4 size={70} color="#04140d" strokeWidth={2.6} /></LinearGradient>
+      <View style={[s.logo, { backgroundColor: '#e5b94e' }]}><Tally4 size={70} color="#1a1305" strokeWidth={2.6} /></View>
       {PILLS.map(([l, c, x, y]) => <View key={l} style={[s.floater, { backgroundColor: c + '26', borderColor: c + '88', transform: [{ translateX: x }, { translateY: y }] }]}><Text style={[s.floaterText, { color: c }]}>{l}</Text></View>)}
     </View>
   );
   if (i === 1) return (
     <View style={s.art}>
       {[150, 112].map(r => <View key={r} style={[s.ring, { width: r * 2, height: r * 2, borderRadius: r, borderColor: t.accent + (r > 120 ? '22' : '44') }]} />)}
-      <LinearGradient colors={['#34d399', '#2dd4bf']} style={s.orb}><Bell size={46} color="#04140d" strokeWidth={2.4} /></LinearGradient>
+      <View style={[s.orb, { backgroundColor: '#e5b94e' }]}><Bell size={46} color="#1a1305" strokeWidth={2.4} /></View>
       <View style={[s.notif, { transform: [{ translateY: 98 }] }]}><View style={s.notifDot} /><View style={{ flex: 1 }}><Text style={s.notifTitle}>₹240 · Blue Tokai</Text><Text style={s.notifSub}>Tap to tag it</Text></View></View>
     </View>
   );
@@ -35,8 +35,8 @@ function Art({ i }: { i: number }) {
   );
   return (
     <View style={s.art}>
-      <LinearGradient colors={['#a78bfa', '#818cf8']} style={s.logo}><Moon size={64} color="#0b0b1a" strokeWidth={2.4} /></LinearGradient>
-      <View style={[s.badge, { transform: [{ translateX: 84 }, { translateY: 70 }] }]}><ShieldCheck size={26} color="#04140d" strokeWidth={2.6} /></View>
+      <View style={[s.logo, { backgroundColor: '#e5b94e' }]}><Moon size={64} color="#1a1305" strokeWidth={2.4} /></View>
+      <View style={[s.badge, { transform: [{ translateX: 84 }, { translateY: 70 }] }]}><ShieldCheck size={26} color="#1a1305" strokeWidth={2.6} /></View>
     </View>
   );
 }
@@ -146,11 +146,11 @@ const mk = (t: Theme) => StyleSheet.create({
   top: { height: 44, paddingHorizontal: 24, alignItems: 'flex-end', justifyContent: 'center' },
   skip: { color: t.dim, fontWeight: '700', fontSize: 15 },
   art: { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' },
-  logo: { width: 150, height: 150, borderRadius: 44, alignItems: 'center', justifyContent: 'center', shadowColor: '#34d399', shadowOpacity: t.glow, shadowRadius: 40, elevation: 18 },
+  logo: { width: 150, height: 150, borderRadius: 44, alignItems: 'center', justifyContent: 'center',  },
   floater: { position: 'absolute', paddingHorizontal: 14, height: 34, borderRadius: 17, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   floaterText: { fontWeight: '800', fontSize: 14 },
   ring: { position: 'absolute', borderWidth: 1.5 },
-  orb: { width: 110, height: 110, borderRadius: 55, alignItems: 'center', justifyContent: 'center', shadowColor: '#34d399', shadowOpacity: t.glow, shadowRadius: 36, elevation: 16 },
+  orb: { width: 110, height: 110, borderRadius: 55, alignItems: 'center', justifyContent: 'center',  },
   notif: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 10, width: 250, padding: 12, borderRadius: 18, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, ...t.elev },
   notifDot: { width: 34, height: 34, borderRadius: 10, backgroundColor: t.accent },
   notifTitle: { color: t.text, fontWeight: '800', fontSize: 14 },

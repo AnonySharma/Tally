@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { ArrowDownRight, ArrowUpRight, ChevronLeft } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { ICONS, tagIn, useConfig } from '../config';
 import { compute, type Period } from '../insights';
@@ -24,7 +24,7 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
   const maxCat = Math.max(1, d.cats[0]?.v ?? 1);
   const delta = d.prev && d.prev > 0 ? ((d.spent - d.prev) / d.prev) * 100 : null;
   const hasMoves = config.sections.some(x => x.name === 'Money Moves');
-  const row = (i: number) => FadeInDown.delay(60 * i).duration(320);
+  const row = (_i: number) => FadeIn.duration(180);
 
   return (
     <View style={s.wrap}>

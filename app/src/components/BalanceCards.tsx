@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Check, Pencil, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { balanceOf, bankStyle } from '../accounts';
 import { rupees } from '../format';
-import { useStyles, useTheme, type Theme } from '../theme';
+import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Badge } from './AccountsEditor';
 
 type Props = { accounts: Account[]; txns: Txn[]; onUpdate: (id: string, balance: number) => void; showTotal?: boolean };
@@ -41,8 +40,8 @@ function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onU
     setEditing(false);
   };
   return (
-    <Animated.View entering={FadeInDown.delay(i * 60).springify().damping(16)} layout={LinearTransition}>
-      <LinearGradient colors={[color + (t.isDark ? '33' : '2b'), color + '0d']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { borderColor: color + '55' }]}>
+    <Animated.View entering={FadeIn.duration(180)}>
+      <View style={[s.card, { borderLeftColor: color }]}>
         <Badge name={a.name} kind={a.kind} size={42} />
         <View style={{ flex: 1 }}>
           <Text style={s.name} numberOfLines={1}>{a.name}</Text>
@@ -61,7 +60,7 @@ function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onU
             <Pressable onPress={open} hitSlop={8} style={s.ibtn} accessibilityLabel={`Update ${a.name} balance`}><Pencil size={16} color={t.mid} /></Pressable>
           </>
         )}
-      </LinearGradient>
+      </View>
     </Animated.View>
   );
 }
@@ -69,12 +68,12 @@ function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onU
 const mk = (t: Theme) => StyleSheet.create({
   total: { marginBottom: 12 },
   totalLabel: { color: t.dim, fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
-  totalAmt: { color: t.text, fontSize: 34, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, height: 76, borderRadius: 22, borderWidth: 1, ...t.elev },
-  name: { color: t.text, fontSize: 16, fontWeight: '800' },
+  totalAmt: { color: t.text, fontSize: 30, fontFamily: mono, fontWeight: '700', letterSpacing: -1 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, height: 68, borderRadius: 14, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, borderLeftWidth: 3 },
+  name: { color: t.text, fontSize: 15.5, fontWeight: '700' },
   kind: { color: t.dim, fontSize: 12, fontWeight: '600', marginTop: 1 },
-  bal: { color: t.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.4, fontVariant: ['tabular-nums'], maxWidth: 130 },
-  ibtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
+  bal: { color: t.text, fontSize: 17, fontFamily: mono, fontWeight: '700', letterSpacing: -0.5, maxWidth: 130 },
+  ibtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rs: { color: t.dim, fontSize: 18, fontWeight: '800' },
   input: { minWidth: 70, maxWidth: 110, height: 40, borderRadius: 12, backgroundColor: t.fill, color: t.text, paddingHorizontal: 10, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },

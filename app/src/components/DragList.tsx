@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PanResponder, ScrollView, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { GripVertical } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme';
@@ -93,7 +93,7 @@ function Row({ id, shown, H, isActive, dy, begin, end, move, children }: any) {
   const base = useSharedValue(shown * H);
   useEffect(() => { base.value = withTiming(shown * H, { duration: 160 }); }, [shown, H]);
   const lift = useSharedValue(0);
-  useEffect(() => { lift.value = withSpring(isActive ? 1 : 0, { damping: 18 }); }, [isActive]);
+  useEffect(() => { lift.value = withTiming(isActive ? 1 : 0, { duration: 120 }); }, [isActive]);
   const style = useAnimatedStyle(() => ({
     position: 'absolute', left: 0, right: 0, height: H, zIndex: lift.value > 0.01 ? 10 : 0,
     transform: [{ translateY: isActive ? base.value + dy.value : base.value }, { scale: 1 + lift.value * 0.025 }],

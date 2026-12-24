@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Archive, Check, Palette, RotateCcw, Smartphone, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, Minus, Moon, PiggyBank, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
+import { Archive, Check, Palette, RotateCcw, Smartphone, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, BookOpen, Info, SquareArrowOutUpRight, Minus, Moon, PiggyBank, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
 import * as Tally from '../../modules/tally-capture/src';
 import { CategoryForm } from '../components/CategoryForm';
 import { DragList } from '../components/DragList';
 import { ICONS, useConfig, type Cat, type Review, type Section } from '../config';
+import { APP_VERSION, GITHUB_URL } from '../about';
 import { useStyles, useTheme, type Theme, type ThemePref } from '../theme';
 
-type Page = 'home' | 'nightly' | 'cats' | 'sections' | 'groups' | 'budgets' | 'theme' | 'apps';
+type Page = 'about' | 'guide' | 'home' | 'nightly' | 'cats' | 'sections' | 'groups' | 'budgets' | 'theme' | 'apps';
 type Props = {
   onClose: () => void; onAccounts: () => void; onReview: (r: Review) => void; onPreview: () => void;
   onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>;
@@ -31,14 +32,14 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
     try { const m = await onRestore(); setMsg(m || 'Restore cancelled'); } catch (e: any) { setMsg(`Restore failed: ${e?.message ?? 'unknown error'}`); }
   };
   const r = config.review;
-  const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups', budgets: 'Monthly budgets', theme: 'Theme', apps: 'Payment apps' }[page];
-  const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.', budgets: '', theme: '', apps: 'Found the way web checkouts do it: every app on this phone that can handle a UPI payment. Tally watches their notifications.' }[page];
+  const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups', budgets: 'Monthly budgets', guide: 'Setup guide', about: 'About', theme: 'Theme', apps: 'Payment apps' }[page];
+  const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.', budgets: '', guide: '', about: '', theme: '', apps: 'Found the way web checkouts do it: every app on this phone that can handle a UPI payment. Tally watches their notifications.' }[page];
   return (
     <View style={s.wrap}>
       <View style={s.top}>
         <Pressable onPress={() => (page === 'home' ? onClose() : setPage('home'))} hitSlop={12} accessibilityLabel="Back" style={s.backBtn}><ChevronLeft size={22} color={t.text} /></Pressable>
         <Text style={s.h1}>{title}</Text>
-        {page === 'home' && <Pressable onPress={onIntro} hitSlop={10} accessibilityLabel="Replay intro"><LinearGradient colors={['#34d399', '#2dd4bf']} style={s.logo}><Tally4 size={22} color="#04140d" strokeWidth={2.6} /></LinearGradient></Pressable>}
+        {page === 'home' && <Pressable onPress={onIntro} hitSlop={10} accessibilityLabel="Replay intro"><View style={s.logo}><Tally4 size={22} color={t.onAccent} strokeWidth={2.4} /></View></Pressable>}
       </View>
       {!!hint && <Text style={s.note}>{hint}</Text>}
       {page === 'home' && (
@@ -73,7 +74,9 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
           </Group>
           <Label>ABOUT</Label>
           <Group>
-            <Row icon={Sparkles} c="#f59e0b" label="Replay intro" onPress={onIntro} last />
+            <Row icon={BookOpen} c="" label="Setup guide" onPress={() => setPage('guide')} />
+            <Row icon={Sparkles} c="" label="Replay intro" onPress={onIntro} />
+            <Row icon={Info} c="" label="About Tally" onPress={() => setPage('about')} last />
           </Group>
           <Text style={s.foot}>Tally · everything stays on this phone</Text>
         </ScrollView>
@@ -89,6 +92,8 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
       {page === 'sections' && <Sections />}
       {page === 'groups' && <Groups />}
       {page === 'budgets' && <Budgets />}
+      {page === 'guide' && <Guide />}
+      {page === 'about' && <About />}
     </View>
   );
 }
@@ -100,7 +105,7 @@ function Row({ icon: I, c, label, value, onPress, last }: { icon: any; c: string
   const s = useStyles(mk); const t = useTheme();
   return (
     <Pressable onPress={onPress} style={[s.row, !last && s.rowLine]} accessibilityRole="button" android_ripple={{ color: t.fill }}>
-      <View style={[s.tile, { backgroundColor: c + '26' }]}><I size={19} color={c} strokeWidth={2.3} /></View>
+      <View style={s.tile}><I size={18} color={t.mid} strokeWidth={2} /></View>
       <Text style={s.rowLabel}>{label}</Text>
       {!!value && <Text style={s.rowValue}>{value}</Text>}
       <ChevronRight size={18} color={t.faint} />
@@ -127,6 +132,61 @@ function ThemeTile({ k, on, onPress }: { k: ThemePref; on: boolean; onPress: () 
       </View>
       <View style={s.themeName}><Icon size={14} color={on ? t.accent : t.dim} /><Text style={[s.themeText, on && { color: t.text }]}>{k === 'auto' ? 'Auto' : k === 'dark' ? 'Dark' : 'Light'}</Text></View>
     </Pressable>
+  );
+}
+
+const GUIDE: { title: string; body: string; action?: 'access' | 'info' }[] = [
+  { title: 'Allow notification access', body: 'This is how Tally sees a UPI payment the moment it happens. Open the page below, find Tally and switch it on. Only the amount, merchant, app and time are kept, never the notification text.', action: 'access' },
+  { title: 'If the switch is greyed out', body: 'Android blocks this for apps installed from a file rather than a store ("Restricted setting"). Open App info below, tap the ⋮ menu at the top right, choose Allow restricted settings and confirm with your PIN or fingerprint. The menu item only appears after you have tried to switch access on once. Then go back and switch it on.', action: 'info' },
+  { title: 'Keep alerts on', body: 'Allow Tally to post notifications, so you get a nudge to tag each payment. Display over other apps and Full-screen alerts are optional and only used for the nightly check.' },
+  { title: 'Stop the phone killing Tally', body: 'Some phones stop background apps to save battery. In App info, open Battery and choose Unrestricted. If payments stop being caught, switch notification access off and on again.', action: 'info' },
+  { title: 'Add your accounts', body: 'Under Money, add each bank account and cash with today\'s balance. Tally subtracts what you tag from it. Salary and other credits are not tracked, so use the pencil on the home screen to correct a balance any time.' },
+  { title: 'Bank SMS alerts', body: 'Tally never reads your SMS. If your bank texts you, the message still reaches Tally as a notification from your messaging app, as long as that app is allowed to show notifications. The same payment from an app and an SMS is merged into one.' },
+  { title: 'Home-screen widget', body: 'Long-press the home screen, choose Widgets, and add Tally to see today\'s spend and how many payments still need a tag.' },
+];
+
+function Guide() {
+  const s = useStyles(mk); const t = useTheme();
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+      <Group>
+        {GUIDE.map((g, i) => (
+          <View key={g.title} style={[{ padding: 16 }, i < GUIDE.length - 1 && s.rowLine]}>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <Text style={[s.rowValue, { fontFamily: 'monospace', width: 22 }]}>{i + 1}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={s.rowLabel}>{g.title}</Text>
+                <Text style={[s.sub, { fontSize: 13.5, lineHeight: 20, marginTop: 4 }]}>{g.body}</Text>
+                {g.action && (
+                  <Pressable onPress={() => (g.action === 'access' ? Tally.openAccessSettings() : Tally.openAppInfo())} style={{ alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: t.fill2 }}>
+                    <Text style={{ color: t.text, fontWeight: '700', fontSize: 13 }}>{g.action === 'access' ? 'Open notification access' : 'Open App info'}</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          </View>
+        ))}
+      </Group>
+    </ScrollView>
+  );
+}
+
+function About() {
+  const s = useStyles(mk); const t = useTheme();
+  const facts = ['Works fully offline. This build has no internet permission.', 'Everything is stored in the app on this phone only. No account, no cloud, no analytics, no backup to Google.', 'Only amount, merchant, app and time are saved from a notification. The text itself is thrown away.', 'Files leave the phone only when you export them.'];
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+      <View style={{ alignItems: 'center', paddingVertical: 24 }}>
+        <View style={[s.logo, { width: 72, height: 72, borderRadius: 20 }]}><Tally4 size={38} color={t.onAccent} strokeWidth={2.4} /></View>
+        <Text style={[s.h1, { flex: 0, marginTop: 14 }]}>Tally</Text>
+        <Text style={s.sub}>Version {APP_VERSION} · tag every payment</Text>
+      </View>
+      <Label>PRIVACY</Label>
+      <Group>
+        {facts.map((f, i) => <View key={f} style={[{ padding: 16 }, i < facts.length - 1 && s.rowLine]}><Text style={[s.sub, { fontSize: 14, lineHeight: 20, marginTop: 0, color: t.mid }]}>{f}</Text></View>)}
+      </Group>
+      {!!GITHUB_URL && (<><Label>MADE BY</Label><Group><Row icon={SquareArrowOutUpRight} c="" label="GitHub profile" onPress={() => Linking.openURL(GITHUB_URL)} last /></Group></>)}
+    </ScrollView>
   );
 }
 
@@ -169,7 +229,7 @@ function Nightly({ review: r, onChange, onPreview }: { review: Review; onChange:
       </LinearGradient>
       <Group>
         <View style={[s.row, s.rowLine]}><View style={[s.tile, { backgroundColor: '#fbbf2426' }]}><Bell size={19} color="#fbbf24" /></View><Text style={s.rowLabel}>Nightly check</Text><Switch value={r.on} onValueChange={on => onChange({ ...r, on })} trackColor={{ true: t.accent, false: t.fill2 }} thumbColor="#fff" /></View>
-        <View style={s.row}><View style={[s.tile, { backgroundColor: '#a78bfa26' }]}><Moon size={19} color="#a78bfa" /></View>
+        <View style={s.row}><View style={s.tile}><Moon size={18} color={t.mid} /></View>
           <View style={{ flex: 1 }}><Text style={s.rowLabel}>Full-screen takeover</Text><Text style={s.sub}>Opens over everything, even the lock screen, like an alarm.</Text></View>
           <Switch value={r.takeover} onValueChange={takeover => onChange({ ...r, takeover })} trackColor={{ true: t.accent, false: t.fill2 }} thumbColor="#fff" /></View>
       </Group>
@@ -344,12 +404,12 @@ const mk = (t: Theme) => StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, paddingBottom: 14 },
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
   h1: { flex: 1, color: t.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
-  logo: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 40, height: 40, borderRadius: 12, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   group: { color: t.dim, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4, marginTop: 20, marginBottom: 8, marginLeft: 6 },
-  card: { borderRadius: 20, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, overflow: 'hidden', ...t.elev },
+  card: { borderRadius: 16, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, overflow: 'hidden', ...t.elev },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 60, paddingVertical: 8 },
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
-  tile: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 36, height: 36, borderRadius: 10, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { color: t.text, fontSize: 15.5, fontWeight: '700' },
   rowValue: { color: t.dim, fontSize: 14, fontWeight: '600' },
   sub: { color: t.dim, fontSize: 12.5, marginTop: 2, lineHeight: 17 },

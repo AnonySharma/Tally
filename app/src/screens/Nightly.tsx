@@ -21,7 +21,7 @@ export function Nightly({ today, txns, accounts, onEdit, onAdd, onDone, onBalanc
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 150 }}
         ListHeaderComponent={
           <View style={{ paddingTop: 24 }}>
-            <Moon size={34} color="#a78bfa" />
+            <Moon size={34} color={th.accent} />
             <Text style={s.title}>Nightly check</Text>
             <Text style={s.sub}>{today.length ? `${today.length} payments today · ${rupees(spent)} your share` : 'No payments recorded today.'}{'\n'}Spent cash or paid some other way? Add it now.</Text>
             <Text style={[s.sub, { marginTop: 14, marginBottom: 12 }]}>Does a balance look off? Tap the pencil and set what your bank app shows.</Text>
@@ -62,6 +62,6 @@ const mk = (t: Theme) => StyleSheet.create({
   meta: { color: t.dim, fontSize: 12.5, marginTop: 1 },
   amt: { color: t.text, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 18, backgroundColor: t.bg },
-  done: { height: 58, borderRadius: 20, backgroundColor: '#a78bfa', alignItems: 'center', justifyContent: 'center' },
+  done: { height: 58, borderRadius: 20, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   doneText: { color: '#0b0b0f', fontWeight: '800', fontSize: 17 },
 });

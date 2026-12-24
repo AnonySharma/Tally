@@ -1,14 +1,12 @@
 import React from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { ZoomIn } from 'react-native-reanimated';
-import { BarChart3, Check, Plus, Settings } from 'lucide-react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { BarChart3, Plus, Settings } from 'lucide-react-native';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { BalanceCards } from '../components/BalanceCards';
 import { balanceOf, mine } from '../accounts';
 import { budgetRows } from '../budgets';
 import { ICONS, tagIn, useConfig } from '../config';
-import { useStyles, useTheme, type Theme } from '../theme';
+import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 
 /** Shown when nothing is waiting. Recent list exists only so a mis-tap can be fixed. */
@@ -30,12 +28,11 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
         ListHeaderComponent={
           <View style={s.head}>
             <View style={s.bar}><Text style={s.brand}>Tally</Text><View style={s.icons}><Pressable onPress={onInsights} hitSlop={8} style={s.ibtn} accessibilityLabel="Insights"><BarChart3 size={20} color={t.mid} /></Pressable><Pressable onPress={onSettings} hitSlop={8} style={s.ibtn} accessibilityLabel="Settings"><Settings size={20} color={t.mid} /></Pressable></View></View>
-            <Animated.View entering={ZoomIn.springify().damping(14)} style={s.ok}>
-              <LinearGradient colors={['#34d399', '#2dd4bf']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.okIn}>
-                <View style={s.okIcon}><Check size={26} color="#04140d" strokeWidth={3.4} /></View>
-                <View style={{ flex: 1 }}><Text style={s.okTitle}>All tagged</Text><Text style={s.okSub}>{todayCount ? `${todayCount} today · ${rupees(todaySpent)} your share` : 'Nothing yet today. Tally will tap you when one lands.'}</Text></View>
-              </LinearGradient>
-            </Animated.View>
+            <View style={s.today}>
+              <Text style={s.kicker}>TODAY</Text>
+              <Text style={s.todayAmt}>{rupees(todaySpent)}</Text>
+              <View style={s.statusRow}><View style={s.statusDot} /><Text style={s.statusText}>{todayCount ? `${todayCount} payment${todayCount > 1 ? 's' : ''}, all tagged` : 'Nothing yet. All tagged.'}</Text></View>
+            </View>
             <View style={{ alignSelf: 'stretch', marginTop: 22 }}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} /></View>
             {budgets.length > 0 && (
               <View style={s.bud}>
@@ -69,7 +66,7 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
         }}
       />
       <Pressable onPress={onAdd} accessibilityLabel="Add a cash spend" style={s.fab}>
-        <LinearGradient colors={['#34d399', '#2dd4bf']} style={s.fabIn}><Plus size={30} color="#04140d" strokeWidth={2.8} /></LinearGradient>
+        <View style={s.fabIn}><Plus size={28} color={t.onAccent} strokeWidth={2.4} /></View>
       </Pressable>
     </View>
   );
@@ -88,11 +85,12 @@ const mk = (t: Theme) => StyleSheet.create({
   head: { alignItems: 'center', paddingTop: 10 },
   bar: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: t.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
-  ok: { alignSelf: 'stretch', marginTop: 20, shadowColor: '#34d399', shadowOpacity: t.glow * 0.7, shadowRadius: 22, elevation: 8 },
-  okIn: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 26 },
-  okIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center' },
-  okTitle: { color: '#04140d', fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
-  okSub: { color: '#04140dcc', fontSize: 13, fontWeight: '600', marginTop: 1 },
+  today: { alignSelf: 'stretch', marginTop: 22, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: t.line },
+  kicker: { color: t.dim, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
+  todayAmt: { color: t.text, fontSize: 44, fontFamily: mono, fontWeight: '700', letterSpacing: -1.5, marginTop: 6 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: t.ok },
+  statusText: { color: t.mid, fontSize: 13.5, fontWeight: '600' },
   title: { color: t.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 22 },
   sub: { color: t.dim, fontSize: 14.5, lineHeight: 21, textAlign: 'center', marginTop: 8 },
   section: { alignSelf: 'flex-start', color: t.faint, fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: 36, marginBottom: 8 },
@@ -105,6 +103,6 @@ const mk = (t: Theme) => StyleSheet.create({
   merchant: { color: t.text, fontSize: 15.5, fontWeight: '700' },
   meta: { color: t.dim, fontSize: 12.5, marginTop: 1 },
   amt: { color: t.text, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  fab: { position: 'absolute', right: 22, bottom: 26, shadowColor: '#34d399', shadowOpacity: 0.5, shadowRadius: 16, elevation: 10 },
-  fabIn: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+  fab: { position: 'absolute', right: 22, bottom: 26 },
+  fabIn: { width: 60, height: 60, borderRadius: 18, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
 });
