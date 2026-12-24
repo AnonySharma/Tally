@@ -182,8 +182,9 @@ function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account
 }
 
 /**
- * A card lifted out of the wallet, right where its strip was: the backdrop fades in while the card grows out of the strip's place.
- * It slides up only as far as needed to stay on screen, and clear of the keyboard while a balance is being typed.
+ * A card drawn out of its sleeve: it starts as its own strip, rises out of the wallet and unfolds as it travels to the middle of the
+ * screen, while the backdrop fades in. Closing plays it backwards, back into the sleeve. While a balance is being typed it rides up
+ * just enough to stay clear of the keyboard.
  */
 function Popup({ at, onClose, children }: { at: { x: number; y: number; w: number }; onClose: () => void; children: React.ReactNode }) {
   const s = useStyles(mk);
@@ -192,7 +193,7 @@ function Popup({ at, onClose, children }: { at: { x: number; y: number; w: numbe
   const closing = useRef(false);
   const [h, setH] = useState(150);
   const [kb, setKb] = useState(0);
-  useEffect(() => { p.value = withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }); }, [p]);
+  useEffect(() => { p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); }, [p]);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', e => setKb(e.endCoordinates.height));
     const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0));
@@ -202,13 +203,13 @@ function Popup({ at, onClose, children }: { at: { x: number; y: number; w: numbe
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
-    p.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.cubic) });
-    setTimeout(onClose, 240);
+    p.value = withTiming(0, { duration: 300, easing: Easing.in(Easing.cubic) });
+    setTimeout(onClose, 300);
   };
   const floor = screen - kb - (kb ? 12 : 56);
-  const y = Math.max(48, Math.min(at.y, floor - h));
+  const y = Math.max(48, Math.min(Math.round((screen - h) / 2), floor - h));
   const back = useAnimatedStyle(() => ({ opacity: p.value }));
-  // The card starts as tall as its strip, sitting exactly on it, and unfolds downwards to full size; closing folds it back in.
+  // The card starts as tall as its strip, sitting exactly on it, then grows and moves to the centre; closing sends it back.
   const card = useAnimatedStyle(() => ({ top: interpolate(p.value, [0, 1], [at.y, y]), height: interpolate(p.value, [0, 1], [STRIP, h]), opacity: interpolate(p.value, [0, 0.2, 1], [0, 1, 1]) }));
   return (
     <Modal transparent animationType="none" statusBarTranslucent onRequestClose={close}>
