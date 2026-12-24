@@ -30,9 +30,13 @@ export function exportBackup(txns: Txn[], accounts: Account[], config: Config) {
 }
 
 /** Validates a backup file's text. Throws a readable error if it isn't one of ours. */
-export function parseBackup(text: string): { txns: Txn[]; accounts: Account[]; config: unknown } {
+export function parseBackup(text: string): { txns: Txn[]; accounts: Account[]; config: unknown | null } {
   let d: any;
   try { d = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('That file is not valid JSON'); }
   if (d?.app !== 'tally' || !Array.isArray(d.txns) || !Array.isArray(d.accounts)) throw new Error('That is not a Tally backup');
-  return { txns: d.txns, accounts: d.accounts, config: d.config ?? {} };
+  const accounts = d.accounts.filter((a: any) => a && typeof a.id === 'string' && typeof a.name === 'string' && Number.isFinite(a.base))
+    .map((a: any): Account => ({ id: a.id, name: a.name, kind: a.kind === 'cash' ? 'cash' : 'bank', base: a.base, asOf: Number.isFinite(a.asOf) ? a.asOf : 0 }));
+  // No config in the file means "keep the one on this phone", not "reset to defaults".
+  const config = d.config && typeof d.config === 'object' && Array.isArray(d.config.tags) ? d.config : null;
+  return { txns: d.txns.filter((t: any) => t && typeof t === 'object'), accounts, config };
 }

@@ -154,10 +154,11 @@ function Root() {
     const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
     if (r.canceled) return '';
     const b = parseBackup(await (await fetch(r.assets[0].uri)).text());
-    Tally.restoreTxns(b.txns); Tally.saveAccounts(b.accounts);
-    updateConfig(parseConfig(JSON.stringify(b.config)));
+    const kept = Tally.restoreTxns(b.txns); Tally.saveAccounts(b.accounts);
+    if (b.config) updateConfig(parseConfig(JSON.stringify(b.config)));
     setTxns(Tally.listTxns()); setAccounts(Tally.listAccounts());
-    return `Restored ${b.txns.length} payments and ${b.accounts.length} accounts`;
+    const skipped = b.txns.length - kept;
+    return `Restored ${kept} payments and ${b.accounts.length} accounts${skipped > 0 ? ` (${skipped} unreadable rows skipped)` : ''}${b.config ? '' : ', categories kept as they were'}`;
   };
   const askAlerts = async () => {
     const r = await PermissionsAndroid.request(NOTIF_PERM as any);

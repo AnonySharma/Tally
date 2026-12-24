@@ -13,7 +13,8 @@ import java.util.UUID
 object Store {
   private const val PREFS = "tally"
   private const val KEY = "txns"
-  private const val MAX = 3000
+  // Balances are derived from the ledger, so dropping old rows makes them drift. At ~8 payments a day this is years of headroom.
+  private const val MAX = 20000
 
   @Volatile var onChange: (() -> Unit)? = null
 
@@ -24,22 +25,32 @@ object Store {
   private fun read(c: Context) = JSONArray(json(c))
 
   private fun write(c: Context, a: JSONArray) {
-    // keep the newest MAX rows
+    // keep the newest MAX rows (see MAX)
     val out = if (a.length() > MAX) JSONArray((a.length() - MAX until a.length()).map { a.get(it) }) else a
     prefs(c).edit().putString(KEY, out.toString()).apply()
   }
 
-  /** Same payment arrives from several places (GPay push + bank push + bank SMS): keep one. */
+  /**
+   * The same debit can arrive from several places (GPay push, bank push, bank SMS): keep one.
+   * Two payments are only "the same" when the evidence says so, never just because the amounts match:
+   * equal refs; or an identical re-post from one app within 30 s; or a UPI-app alert plus a bank alert within 30 min;
+   * or two bank alerts within 2 min. Differing refs always mean two payments.
+   */
   fun isDuplicate(existing: JSONArray, n: Parsed): Boolean {
     for (i in existing.length() - 1 downTo 0) {
-      val e = existing.getJSONObject(i)
+      val e = existing.optJSONObject(i) ?: continue
       if (e.optString("source") != "notif") continue
-      val gap = Math.abs(e.getLong("ts") - n.ts)
-      if (gap > 10 * 60_000) continue
-      if (n.ref != null && n.ref == e.optString("ref")) return true
-      if (e.getDouble("amount") != n.amount) continue
-      val sameApp = e.optString("app") == n.app
-      if (gap <= (if (sameApp) 2 * 60_000 else 10 * 60_000)) return true
+      val gap = Math.abs(e.optLong("ts", 0L) - n.ts)
+      val eref = e.optString("ref").takeIf { it.isNotEmpty() }
+      if (n.ref != null && eref != null) { if (n.ref == eref && gap <= 6 * 3_600_000L) return true else continue }
+      if (e.optDouble("amount", Double.NaN) != n.amount) continue
+      val ea = e.optString("app")
+      val limit = when {
+        ea == n.app -> if (n.app == "Bank") 2 * 60_000L else 30_000L
+        (ea == "Bank") != (n.app == "Bank") -> 30 * 60_000L
+        else -> 0L
+      }
+      if (gap <= limit) return true
     }
     return false
   }
@@ -72,10 +83,10 @@ object Store {
   @Synchronized fun classify(c: Context, id: String, tag: String, account: String?, share: Double, group: String?, note: String?): Boolean {
     val all = read(c)
     for (i in 0 until all.length()) {
-      val t = all.getJSONObject(i)
-      if (t.getString("id") == id) {
+      val t = all.optJSONObject(i) ?: continue
+      if (t.optString("id") == id) {
         t.put("tag", tag).put("account", account ?: JSONObject.NULL)
-          .put("share", share.coerceIn(0.0, t.getDouble("amount")))
+          .put("share", share.coerceIn(0.0, t.optDouble("amount", share)))
           .put("group", group?.takeIf { it.isNotBlank() } ?: JSONObject.NULL).put("note", note?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         write(c, all); Notifier.cancel(c, id); changed(c); return true
       }
@@ -88,9 +99,9 @@ object Store {
     val p = JSONObject(json)
     val all = read(c)
     for (i in 0 until all.length()) {
-      val t = all.getJSONObject(i)
-      if (t.getString("id") == id) {
-        if (p.has("refund")) t.put("refund", p.getDouble("refund").coerceIn(0.0, t.getDouble("amount")))
+      val t = all.optJSONObject(i) ?: continue
+      if (t.optString("id") == id) {
+        if (p.has("refund")) t.put("refund", p.getDouble("refund").coerceIn(0.0, t.optDouble("amount", 0.0)))
         if (p.has("settled")) t.put("settled", p.getBoolean("settled"))
         write(c, all); changed(c); return true
       }
@@ -105,9 +116,9 @@ object Store {
     val start = cal.timeInMillis
     var sum = 0.0
     for (i in 0 until all.length()) {
-      val t = all.getJSONObject(i)
-      if (t.isNull("tag") || t.getLong("ts") < start) continue
-      sum += (if (t.has("share") && !t.isNull("share")) t.getDouble("share") else t.getDouble("amount")) - t.optDouble("refund", 0.0)
+      val t = all.optJSONObject(i) ?: continue
+      if (t.isNull("tag") || t.optLong("ts", 0L) < start) continue
+      sum += (if (t.has("share") && !t.isNull("share")) t.optDouble("share", 0.0) else t.optDouble("amount", 0.0)) - t.optDouble("refund", 0.0)
     }
     return sum.coerceAtLeast(0.0)
   }
@@ -119,8 +130,37 @@ object Store {
   @Synchronized fun accountsJson(c: Context): String = prefs(c).getString("accounts", "[]") ?: "[]"
   @Synchronized fun saveAccounts(c: Context, json: String) { prefs(c).edit().putString("accounts", JSONArray(json).toString()).apply(); onChange?.invoke() }
 
-  /** Restore: replaces the ledger with a backup's rows. */
-  @Synchronized fun replaceTxns(c: Context, json: String) { write(c, JSONArray(json)); changed(c) }
+  /** One backup row, cleaned: only known fields, right types. Null if it can't be a payment. */
+  fun sanitize(o: JSONObject): JSONObject? {
+    val id = o.optString("id", "").takeIf { it.isNotBlank() } ?: return null
+    val amount = o.optDouble("amount", Double.NaN)
+    val ts = o.optLong("ts", 0L)
+    if (!amount.isFinite() || amount <= 0.0 || ts <= 0L) return null
+    fun str(k: String): Any = if (o.isNull(k) || !o.has(k)) JSONObject.NULL else o.optString(k).takeIf { it.isNotBlank() } ?: JSONObject.NULL
+    fun num(k: String): Any = o.optDouble(k, Double.NaN).takeIf { it.isFinite() && it >= 0 } ?: JSONObject.NULL
+    val t = JSONObject().put("id", id).put("amount", amount).put("ts", ts)
+      .put("merchant", o.optString("merchant", "")).put("app", o.optString("app", ""))
+      .put("source", if (o.optString("source") == "manual") "manual" else "notif")
+      .put("tag", str("tag")).put("account", str("account")).put("group", str("group")).put("note", str("note"))
+    num("share").let { if (it != JSONObject.NULL) t.put("share", (it as Double).coerceAtMost(amount)) }
+    num("refund").let { if (it != JSONObject.NULL) t.put("refund", (it as Double).coerceAtMost(amount)) }
+    if (o.has("settled")) t.put("settled", o.optBoolean("settled"))
+    str("ref").let { if (it != JSONObject.NULL) t.put("ref", it) }
+    return t
+  }
+
+  /** Restore: replaces the ledger with a backup's valid rows. Returns how many were kept (bad or duplicate rows are skipped). */
+  @Synchronized fun replaceTxns(c: Context, json: String): Int {
+    val src = JSONArray(json)
+    val seen = HashSet<String>()
+    val out = JSONArray()
+    for (i in 0 until src.length()) {
+      val t = src.optJSONObject(i)?.let { sanitize(it) } ?: continue
+      if (seen.add(t.getString("id"))) out.put(t)
+    }
+    write(c, out); changed(c)
+    return out.length()
+  }
 
   /** Deletes payments by id (History's delete). Returns how many were removed. Balances are derived from the ledger, so they follow. */
   @Synchronized fun delete(c: Context, idsJson: String): Int {
@@ -129,8 +169,8 @@ object Store {
     val keep = JSONArray()
     var gone = 0
     for (i in 0 until all.length()) {
-      val t = all.getJSONObject(i)
-      if (t.getString("id") in ids) { Notifier.cancel(c, t.getString("id")); gone++ } else keep.put(t)
+      val t = all.optJSONObject(i) ?: continue
+      if (t.optString("id") in ids) { Notifier.cancel(c, t.optString("id")); gone++ } else keep.put(t)
     }
     if (gone > 0) { write(c, keep); changed(c) }
     return gone
@@ -138,7 +178,7 @@ object Store {
 
   @Synchronized fun pending(c: Context): Int {
     val all = read(c)
-    return (0 until all.length()).count { all.getJSONObject(it).isNull("tag") }
+    return (0 until all.length()).count { all.optJSONObject(it)?.isNull("tag") == true }
   }
 
   private fun changed(c: Context) {

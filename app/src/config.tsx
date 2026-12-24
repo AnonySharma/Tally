@@ -498,11 +498,23 @@ export function withOthers(tags: Cat[], sections: Section[]): { tags: Cat[]; sec
 export const DEFAULT_REVIEW: Review = { on: false, hour: 22, minute: 30, takeover: true, doneDay: '' };
 export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {}, lock: false, recurring: [], sectionBudgets: {}, groupPeople: {} };
 
+/** Sections as saved, or (config from before sections existed) the default layout, with any category it doesn't place put in "More". */
+function sectionsFor(tags: Cat[], saved: Section[] | undefined): Section[] {
+  if (Array.isArray(saved) && saved.length) return saved;
+  const ids = new Set(tags.map((t) => t.id));
+  const placed = new Set<string>();
+  const out = DEFAULT_SECTIONS.map((s) => ({ ...s, tags: s.tags.filter((t) => ids.has(t)) })).filter((s) => s.tags.length);
+  out.forEach((s) => s.tags.forEach((t) => placed.add(t)));
+  const rest = tags.map((t) => t.id).filter((t) => !placed.has(t));
+  if (rest.length) out.push({ id: 'more', name: 'More', tags: rest });
+  return out;
+}
+
 export function parseConfig(json: string): Config {
   let c: Partial<Config> = {};
   try { c = JSON.parse(json); } catch {}
   const fresh = !c.tags?.length;
-  const { tags, sections } = withOthers(fresh ? DEFAULT_TAGS : c.tags!, fresh ? DEFAULT_SECTIONS : c.sections ?? []);
+  const { tags, sections } = withOthers(fresh ? DEFAULT_TAGS : c.tags!, fresh ? DEFAULT_SECTIONS : sectionsFor(c.tags!, c.sections));
   const money = (m: unknown): Record<string, number> => {
     const out: Record<string, number> = {};
     if (m && typeof m === 'object') for (const [k, v] of Object.entries(m)) if (typeof v === 'number' && v > 0) out[k] = v;

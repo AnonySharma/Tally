@@ -6,7 +6,14 @@ import android.service.notification.StatusBarNotification
 
 /** Runs whenever the user has granted notification access, even with the app closed. */
 class TallyListener : NotificationListenerService() {
+  private companion object { val seen = LinkedHashSet<String>() }
+
   override fun onNotificationPosted(sbn: StatusBarNotification) {
+    // One bad notification or ledger row must never take the listener down: it would stop capturing until the next reboot.
+    try { handle(sbn) } catch (e: Exception) { android.util.Log.w("Tally", "skipped a notification: ${e.javaClass.simpleName}") }
+  }
+
+  private fun handle(sbn: StatusBarNotification) {
     if (sbn.packageName == packageName) return
     if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
     val x = sbn.notification.extras
@@ -14,9 +21,19 @@ class TallyListener : NotificationListenerService() {
     val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
     if (title.isEmpty() && text.isEmpty()) return
 
+    // A snoozed or updated notification is posted again with a new post time; the same text from the same app and `when` is the same payment.
+    val seenKey = "${sbn.packageName}|${sbn.notification.`when`}|${(title + text).hashCode()}"
+    synchronized(seen) { if (!seen.add(seenKey)) return; if (seen.size > 300) seen.remove(seen.first()) }
+
     val parsed = Parser.parse(sbn.packageName, title, text, sbn.postTime) ?: return
     val txn = Store.addCaptured(this, parsed) ?: return
     Notifier.postNew(this, txn.getString("id"), parsed.amount, parsed.merchant)
+  }
+
+  /** OEM battery managers and app updates can unbind the listener; ask to be bound again or capture silently stops. */
+  override fun onListenerDisconnected() {
+    super.onListenerDisconnected()
+    runCatching { requestRebind(android.content.ComponentName(this, TallyListener::class.java)) }
   }
 
   override fun onListenerConnected() {
