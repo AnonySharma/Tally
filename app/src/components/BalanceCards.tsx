@@ -3,7 +3,7 @@ import { AppState, Keyboard, Modal, Pressable, StyleSheet, useWindowDimensions, 
 
 type ViewRef = React.ComponentRef<typeof View>;
 import { Text, TextInput } from '../ui';
-import Animated, { Easing, FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Check, Eye, EyeOff, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
@@ -146,38 +146,79 @@ const kindLabel = (a: Account) => (a.kind === 'cash' ? 'CASH' : isCard(a) ? 'CRE
  * Accounts as cards in a wallet: they keep their order, each showing a strip with its amount. Tapping one lifts it out of the
  * wallet as a pop-up over a dimmed backdrop; tapping the backdrop (or Back) puts it back.
  */
+type Rect = { x: number; y: number; w: number };
+type Lift = { id: string; at: Rect; front: (Rect & { id: string })[] };
+
+/** What a strip shows: its colour, icon, name and amount. The wallet and the pop-up's copies of the strips in front share it. */
+function StripBody({ a, shown, bal }: { a: Account; shown: boolean; bal: number }) {
+  const s = useStyles(mk);
+  const [c1, c2] = faces(a.name, a.kind);
+  const Icon = iconOf(a);
+  return (
+    <>
+      <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={s.stripRow}>
+        {Icon && <Icon size={15} color={SOFT} strokeWidth={2.2} />}
+        <Text style={s.stripName} numberOfLines={1}>{a.name}</Text>
+        <Text style={s.stripAmt} numberOfLines={1}>{shown ? rupees(bal) : MASK}</Text>
+      </View>
+    </>
+  );
+}
+
 function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account[]; txns: Txn[]; shownOf: (id: string) => boolean; onEye: (id: string) => void; onUpdate: Props['onUpdate'] }) {
   const s = useStyles(mk);
-  const [open, setOpen] = useState<{ id: string; x: number; y: number; w: number } | null>(null);
+  const [open, setOpen] = useState<Lift | null>(null);
   const strips = useRef<Record<string, ViewRef | null>>({});
   const opened = accounts.find(a => a.id === open?.id);
-  // The card comes out where its strip is, so note the strip's place on screen before opening.
+  // The card comes out where its strip is, from behind the strips after it, so note where those sit on screen before opening.
   const lift = (id: string) => {
     Haptics.selectionAsync().catch(() => {});
-    const el = strips.current[id];
-    if (el) el.measureInWindow((x, y, w) => setOpen({ id, x, y, w }));
-    else setOpen({ id, x: 16, y: 0, w: 0 });
+    const from = accounts.findIndex(a => a.id === id);
+    const ids = accounts.slice(from).map(a => a.id);
+    const got: Record<string, Rect> = {};
+    const done = () => {
+      const at = got[id] ?? { x: 16, y: 0, w: 0 };
+      setOpen({ id, at, front: ids.slice(1).filter(i => got[i]).map(i => ({ id: i, ...got[i] })) });
+    };
+    let left = ids.length;
+    ids.forEach(i => {
+      const el = strips.current[i];
+      if (!el) { if (--left === 0) done(); return; }
+      el.measureInWindow((x, y, w) => { got[i] = { x, y, w }; if (--left === 0) done(); });
+    });
   };
   return (
     <View style={s.stack}>
-      {accounts.map((a, i) => {
-        const [c1, c2] = faces(a.name, a.kind);
-        const Icon = iconOf(a);
-        const last = i === accounts.length - 1;
-        return (
-          <Pressable key={a.id} ref={el => { strips.current[a.id] = el; }} collapsable={false} onPress={() => lift(a.id)} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`}
-            style={[s.strip, { zIndex: i }, last && s.stripLast]}>
-            <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-            <View style={s.stripRow}>
-              {Icon && <Icon size={15} color={SOFT} strokeWidth={2.2} />}
-              <Text style={s.stripName} numberOfLines={1}>{a.name}</Text>
-              <Text style={s.stripAmt} numberOfLines={1}>{shownOf(a.id) ? rupees(figureOf(a, txns)) : MASK}</Text>
-            </View>
-          </Pressable>
-        );
-      })}
-      {opened && open && <Popup at={open} onClose={() => setOpen(null)}><Face a={opened} bal={figureOf(opened, txns)} shown={shownOf(opened.id)} onEye={() => onEye(opened.id)} onUpdate={onUpdate} /></Popup>}
+      {accounts.map((a, i) => (
+        <Pressable key={a.id} ref={el => { strips.current[a.id] = el; }} collapsable={false} onPress={() => lift(a.id)} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`}
+          style={[s.strip, { zIndex: i }, i === accounts.length - 1 && s.stripLast]}>
+          <StripBody a={a} shown={shownOf(a.id)} bal={figureOf(a, txns)} />
+        </Pressable>
+      ))}
+      {opened && open && (
+        <Popup at={open.at} onClose={() => setOpen(null)}
+          front={open.front.map(f => { const a = accounts.find(x => x.id === f.id)!; return { ...f, a, last: a.id === accounts[accounts.length - 1].id, shown: shownOf(a.id), bal: figureOf(a, txns) }; })}>
+          <Face a={opened} bal={figureOf(opened, txns)} shown={shownOf(opened.id)} onEye={() => onEye(opened.id)} onUpdate={onUpdate} />
+        </Popup>
+      )}
     </View>
+  );
+}
+
+/**
+ * A copy of a strip that sits in front of the card being pulled out, drawn over it so the card seems to come out from behind. It is dimmed
+ * like the rest of the wallet and fades away as the card pops forward, leaving the real (dimmed) strip behind it.
+ */
+function FrontStrip({ f, z, p }: { f: Rect & { id: string; a: Account; last: boolean; shown: boolean; bal: number }; z: number; p: SharedValue<number> }) {
+  const s = useStyles(mk);
+  const gone = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.45, 0.8], [1, 1, 0]) }));
+  const dim = useAnimatedStyle(() => ({ opacity: p.value }));
+  return (
+    <Animated.View pointerEvents="none" style={[s.strip, s.frontStrip, { left: f.x, top: f.y, width: f.w, zIndex: z }, f.last && s.stripLast, gone]}>
+      <StripBody a={f.a} shown={f.shown} bal={f.bal} />
+      <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, dim]} />
+    </Animated.View>
   );
 }
 
@@ -186,7 +227,7 @@ function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account
  * screen, while the backdrop fades in. Closing plays it backwards, back into the sleeve. While a balance is being typed it rides up
  * just enough to stay clear of the keyboard.
  */
-function Popup({ at, onClose, children }: { at: { x: number; y: number; w: number }; onClose: () => void; children: React.ReactNode }) {
+function Popup({ at, front, onClose, children }: { at: Rect; front: (Rect & { id: string; a: Account; last: boolean; shown: boolean; bal: number })[]; onClose: () => void; children: React.ReactNode }) {
   const s = useStyles(mk);
   const { height: screen } = useWindowDimensions();
   const p = useSharedValue(0);
@@ -220,6 +261,7 @@ function Popup({ at, onClose, children }: { at: { x: number; y: number; w: numbe
         <Animated.View style={[s.popCard, at.w ? { left: at.x, width: at.w } : { left: 16, right: 16 }, card]}>
           <View style={s.popInner} onLayout={e => setH(e.nativeEvent.layout.height)}>{children}</View>
         </Animated.View>
+        {front.map((f, i) => <FrontStrip key={f.id} f={f} z={i + 1} p={p} />)}
       </View>
     </Modal>
   );
@@ -292,6 +334,7 @@ const mk = (t: Theme) => StyleSheet.create({
   stack: { marginTop: 10, marginBottom: 6 },
   strip: { height: PEEK + 14, marginBottom: -14, borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden', paddingHorizontal: 16, justifyContent: 'flex-start', paddingTop: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)' },
   popWrap: { flex: 1 },
+  frontStrip: { position: 'absolute', marginBottom: 0 },
   backdrop: { backgroundColor: 'rgba(0,0,0,0.62)' },
   popInner: { position: 'absolute', top: 0, left: 0, right: 0 },
   popCard: { position: 'absolute', borderRadius: 16, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 16 },
