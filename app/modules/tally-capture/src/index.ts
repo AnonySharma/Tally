@@ -22,7 +22,8 @@ export type Txn = {
   settled?: boolean;
 };
 
-export type Account = { id: string; name: string; kind: 'bank' | 'cash'; base: number; asOf: number };
+/** `marks` are the earlier (time, balance) entries, kept each time a balance is re-set so past balances can be worked out later. */
+export type Account = { id: string; name: string; kind: 'bank' | 'cash'; base: number; asOf: number; marks?: { ts: number; base: number }[] };
 
 interface TallyNative {
   list(): string;

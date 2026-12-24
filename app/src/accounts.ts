@@ -9,6 +9,28 @@ export const debit = (t: Txn) => t.amount - (t.refund ?? 0) - (t.settled ? t.amo
 export const balanceOf = (a: Account, txns: Txn[]) =>
   a.base - txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + debit(t), 0);
 
+/**
+ * What each account held right after each payment, worked out afterwards: the balance as last set before the payment, less what went out
+ * since. Payments from before the first known balance have no entry. Money that came in between two re-sets is not known, so each
+ * stretch starts afresh from the balance typed at its start.
+ */
+export function balanceTimeline(accounts: Account[], txns: Txn[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const a of accounts) {
+    const cps = [...(a.marks ?? []), { ts: a.asOf, base: a.base }].sort((x, y) => x.ts - y.ts);
+    let i = -1, run = 0;
+    for (const t of txns.filter(x => x.account === a.id).sort((x, y) => x.ts - y.ts || (x.id < y.id ? -1 : 1))) {
+      let j = i;
+      while (j + 1 < cps.length && cps[j + 1].ts < t.ts) j++;
+      if (j < 0) continue;
+      if (j !== i) { i = j; run = 0; }
+      run += debit(t);
+      out.set(t.id, round2(cps[i].base - run));
+    }
+  }
+  return out;
+}
+
 /** Pre-select the account last used for this payment app; one account → always that one. */
 export function guessAccount(app: string, txns: Txn[], accounts: Account[]): string | null {
   if (accounts.length === 1) return accounts[0].id;

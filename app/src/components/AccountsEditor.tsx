@@ -39,7 +39,9 @@ export function AccountsEditor({ accounts, onSave, cta, maxHeight, fill }: { acc
     onSave(rows.map(r => {
       const base = parseFloat(r.base.replace(/,/g, '')) || 0;
       const changed = !r.orig || r.orig.base !== base;
-      return { id: r.id, name: r.name.trim(), kind: r.kind, base, asOf: changed ? now : r.orig!.asOf };
+      // Re-setting a balance would overwrite the old one, so keep it: every period stays reconstructable.
+      const marks = changed && r.orig && r.orig.asOf > 0 ? [...(r.orig.marks ?? []), { ts: r.orig.asOf, base: r.orig.base }].slice(-200) : r.orig?.marks;
+      return { id: r.id, name: r.name.trim(), kind: r.kind, base, asOf: changed ? now : r.orig!.asOf, ...(marks?.length ? { marks } : {}) };
     }));
   };
   return (

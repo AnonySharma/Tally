@@ -1,6 +1,6 @@
 import * as Tally from '../modules/tally-capture/src';
 import type { Account, Txn } from '../modules/tally-capture/src';
-import { mine } from './accounts';
+import { balanceTimeline, mine } from './accounts';
 import type { Config } from './config';
 
 // Cells that start with = + - @ (or a control char) run as formulas when the CSV is opened in a spreadsheet, so prefix a quote. Numbers are left alone.
@@ -12,11 +12,12 @@ const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.g
 export function toCsv(txns: Txn[], accounts: Account[], config: Config): string {
   const acct = new Map(accounts.map(a => [a.id, a.name]));
   const label = new Map(config.tags.map(t => [t.id, t.label]));
-  const head = ['date', 'time', 'amount', 'your_share', 'merchant', 'category', 'paid_from', 'group', 'note', 'app', 'source', 'ref'];
+  const head = ['date', 'time', 'amount', 'your_share', 'merchant', 'category', 'paid_from', 'group', 'note', 'app', 'source', 'ref', 'balance_after'];
+  const after = balanceTimeline(accounts, txns);
   const rows = [...txns].sort((a, b) => a.ts - b.ts).map(t => {
     const d = new Date(t.ts);
     return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`, t.amount, mine(t),
-      t.merchant, t.tag ? label.get(t.tag) ?? t.tag : '', t.account ? acct.get(t.account) ?? '' : '', t.group, t.note, t.app, t.source, t.ref].map(q).join(',');
+      t.merchant, t.tag ? label.get(t.tag) ?? t.tag : '', t.account ? acct.get(t.account) ?? '' : '', t.group, t.note, t.app, t.source, t.ref, after.get(t.id) ?? ''].map(q).join(',');
   });
   return '\uFEFF' + [head.join(','), ...rows].join('\r\n');
 }
@@ -37,7 +38,8 @@ export function parseBackup(text: string): { txns: Txn[]; accounts: Account[]; c
   try { d = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('That file is not valid JSON'); }
   if (d?.app !== 'tally' || !Array.isArray(d.txns) || !Array.isArray(d.accounts)) throw new Error('That is not a Tally backup');
   const accounts = d.accounts.filter((a: any) => a && typeof a.id === 'string' && typeof a.name === 'string' && Number.isFinite(a.base))
-    .map((a: any): Account => ({ id: a.id, name: a.name, kind: a.kind === 'cash' ? 'cash' : 'bank', base: a.base, asOf: Number.isFinite(a.asOf) ? a.asOf : 0 }));
+    .map((a: any): Account => ({ id: a.id, name: a.name, kind: a.kind === 'cash' ? 'cash' : 'bank', base: a.base, asOf: Number.isFinite(a.asOf) ? a.asOf : 0,
+      ...(Array.isArray(a.marks) ? { marks: a.marks.filter((m: any) => m && Number.isFinite(m.ts) && Number.isFinite(m.base)).map((m: any) => ({ ts: m.ts, base: m.base })) } : {}) }));
   // No config in the file means "keep the one on this phone", not "reset to defaults".
   const config = d.config && typeof d.config === 'object' && Array.isArray(d.config.tags) ? d.config : null;
   return { txns: d.txns.filter((t: any) => t && typeof t === 'object'), accounts, config };

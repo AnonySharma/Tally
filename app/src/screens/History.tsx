@@ -79,6 +79,18 @@ export function History({ txns, accounts, onClose, onEdit, onDelete }: { txns: T
       {open && (
         <View style={s.filters}>
           <Seg options={PERIODS} value={f.period} onChange={period => set({ period })} style={{ marginBottom: 12 }} />
+          <Cap style={s.cap}>Amount (₹)</Cap>
+          <View style={s.range}>
+            <TextInput value={f.min} onChangeText={x => set({ min: x.replace(/[^\d.]/g, '') })} keyboardType="decimal-pad" placeholder="From" placeholderTextColor={t.faint} style={s.rangeIn} accessibilityLabel="Smallest amount" />
+            <Text style={s.rangeTo}>to</Text>
+            <TextInput value={f.max} onChangeText={x => set({ max: x.replace(/[^\d.]/g, '') })} keyboardType="decimal-pad" placeholder="To" placeholderTextColor={t.faint} style={s.rangeIn} accessibilityLabel="Largest amount" />
+          </View>
+          <Cap style={s.cap}>Dates (dd/mm/yy)</Cap>
+          <View style={s.range}>
+            <TextInput value={f.from} onChangeText={x => set({ from: x.replace(/[^\d/.\-]/g, '') })} keyboardType="numbers-and-punctuation" placeholder="From" placeholderTextColor={t.faint} style={s.rangeIn} accessibilityLabel="From date" />
+            <Text style={s.rangeTo}>to</Text>
+            <TextInput value={f.to} onChangeText={x => set({ to: x.replace(/[^\d/.\-]/g, '') })} keyboardType="numbers-and-punctuation" placeholder="To" placeholderTextColor={t.faint} style={s.rangeIn} accessibilityLabel="To date" />
+          </View>
           <Cap style={s.cap}>Paid from</Cap>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} keyboardShouldPersistTaps="handled">
             <Chip label="All" on={!f.account} onPress={() => set({ account: null })} a11y="All accounts" />
@@ -137,6 +149,9 @@ const mk = (t: Theme) => StyleSheet.create({
   filters: { paddingHorizontal: 16, marginBottom: 6 },
   cap: { marginBottom: 6, marginTop: 4 },
   chips: { gap: 8, paddingBottom: 8 },
+  range: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  rangeIn: { flex: 1, minHeight: 44, borderWidth: 1.5, borderColor: t.line, borderRadius: 6, paddingHorizontal: 12, color: t.text, fontFamily: mono, fontSize: 14 },
+  rangeTo: { color: t.dim, fontSize: 13 },
   summary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 16, paddingBottom: 6 },
   summaryText: { color: t.dim, fontFamily: mono, fontSize: 12.5 },
   summaryVal: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 15 },
