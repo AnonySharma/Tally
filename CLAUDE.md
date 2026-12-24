@@ -1,57 +1,225 @@
 # Tally: guide for coding agents
 
-Tally is a native Android app (Expo SDK 58, React Native 0.88, TypeScript, plus a local Kotlin module) that forces the user to tag every UPI payment. It reads UPI and bank notifications through a NotificationListenerService, so small payments that never produce an SMS are still caught. Everything stays on the device.
+Read this whole file before changing anything. It holds the product rules, the architecture, how to build and check work on a real phone, every gotcha found so far, the release routine, and the working style the owner expects.
 
-## Layout
-- `app/App.tsx`: root. Screen chain: Intro -> Setup (permissions) -> Onboarding (accounts) -> Gate (tag queue, blocks the app) -> Nightly check -> Insights / Settings / Clear (home).
-- `app/src/`: screens, components, `config.tsx` (user config, parseConfig, learnedTag), `accounts.ts` (balanceOf, mine, debit), `insights.ts` (compute, subscriptions), `budgets.ts` (spend is bounded to the calendar month of `now`, so past months work), `history.ts` (search and filters), `summary.ts` (month bill), `recurring.ts`, `theme.tsx` (tokens and `useStyles`), `exporter.ts`.
-- `app/modules/tally-capture/`: Kotlin module. `Parser.kt` (pure, JVM tested), `Store.kt` (SharedPreferences JSON ledger, `delete` for History delete), `TallyListener.kt`, `Notifier.kt`, `Review.kt` (nightly alarm), `Upi.kt` (UPI app discovery), `TallyWidget.kt`. JS API in `src/index.ts`.
-- `app/android/`: committed prebuild. `tools/make_icons.py`: regenerates `app/assets` icons.
+## 1. What Tally is
 
-## Commands
-```
-cd app && npm install
-npx tsc --noEmit                                   # typecheck, must be clean
-cd android && ./gradlew :tally-capture:testDebugUnitTest assembleRelease -q
-adb install -r app/build/outputs/apk/release/app-release.apk
-adb shell am start -n app.tally.spends/.MainActivity
-```
-The phone must be awake and unlocked for adb installs and screenshots.
+Tally is a native Android app (Expo SDK 58, React Native 0.88, TypeScript, plus a local Kotlin Expo module) that **forces the user to tag every UPI payment**. It reads UPI and bank notifications through a `NotificationListenerService`, so small payments that never produce an SMS are still caught. Everything stays on the device. The audience is Indian users with several bank accounts, cards and cash.
 
-## Rules
-- Privacy first. No internet permission (it is removed in the manifest), no analytics, no cloud backup (`allowBackup=false`). Only amount, merchant, app and time are stored from a notification, never its text. Do not add features that send data off the device.
-- Never commit personal data: real names, emails, bank account numbers, phone numbers, merchant history, or machine paths. Test fixtures must be generic. Commits use the repo-local git identity; check `git config user.email` before committing.
-- Do not read SMS. Bank SMS reach the app only as notifications from the messaging app.
-- Do not add features the user did not ask for. The product is "tag every payment".
-- Money maths lives in `accounts.ts` (`mine`, `debit`, `balanceOf`) and `insights.ts`. Reuse them, do not recompute `share ?? amount` ad hoc.
-- Look: the "bill" theme. The desk is the app background and paper slips lie on it (`Slip` in `src/ui.tsx`, which switches children to paper colours via `onPaper`). Content inside a `Slip` needs paper styles: a child component calling `useStyles(mk)`, or `useStyles((t) => mk(onPaper(t)))`. Import `Text`/`TextInput` from `src/ui`, not `react-native`: they map to bundled IBM Plex (`android/app/src/main/assets/fonts`, OFL).
-- Navigation: `App.tsx` keeps a layer stack (settings, insights, preview, intro, history, summary) over home; one BackHandler pops it. Settings sub-pages handle Back through `backRef`.
-- Settings: `src/screens/Settings.tsx` is one scrolling home of everyday things under a capture-status row: Money (accounts, recurring, budgets, insights), Tagging (categories, nightly check) and Privacy and look (hide balances and app lock switches, theme). Rarely touched things sit behind a "More" slip of three menus: Capture (tracking and quick-add switches, payment apps), Data (export, backup, restore) and Help and about (setup guide, capture status, FAQ, About). About also shows as the footer. Editors open their own page via a page stack (accounts included, `AccountsEditor` with `fill`). About shows the author avatar bundled as `assets/author.png` (the app has no network). Add/edit forms (category, section, group, recurring) are full-screen pages too: `FormSheet` in `SettingsKit` is a `Modal` page with a Back header, not a bottom sheet. Help holds the Setup guide, `settings/Help.tsx` (FAQ and a read-only capture status) and About. Leaf pages live in `src/screens/settings/Organise.tsx` (categories, sections, groups; reordering inside a section reorders `section.tags`) and `settings/Pages.tsx` (nightly, theme, apps, budgets, recurring, guide, about). Shared pieces are in `src/components/SettingsKit.tsx` (`Page`, `Row`, `FormSheet`). Sheet content needs its own child component calling `useStyles`, or it gets desk colours.
-- History: long-press a row to select, then delete (`Tally.deleteTxns`). Balances derive from txns, so deleting restores them.
-- Add sheet is bottom-anchored (thumb reach). Holding the FAB and sliding onto a section opens Add in that section (`Clear.tsx`). Split asks the head-count (`config.groupPeople` remembers it per group).
-- Sections are the chips above the category grid; each has its own generated "Other" category. Split groups (`config.groups`) are for group bills. Budgets exist per category and per section.
-- Styling: use `useStyles(mk)` with theme tokens, never hard-coded colours (category colours are data). Motion is short fades, no springs or bounce. Figures use the `mono` font.
-- Parser changes need a case in `ParserTest.kt`.
+The product is one idea: "tag every payment". Balances, budgets, insights, the nightly check, recurring items and so on exist only to support that. **Do not add features the owner did not ask for.**
+
+Package id `app.tally.spends`. Version lives in four places that must move together (see section 12). Repo: private `AnonySharma/tally` on GitHub; `origin` is that repo and nothing else.
+
+## 2. Hard rules (never break these)
+
+- **Privacy first.** No internet permission (removed in the manifest via `blockedPermissions` in `app.json`), no analytics, no crash reporters, no cloud backup (`allowBackup=false` plus `data_extraction_rules.xml`, which also excludes device transfer). From a notification only amount, merchant, app and time are stored, never its text. Never add anything that sends data off the device. Files leave the phone only when the user exports.
+- **Never commit personal data**: real names, emails, bank account numbers, phone numbers, merchant history, UPI ids, device addresses, or machine paths. Test fixtures must be generic and obviously fake (the parser test uses `9876543210`). The only identity in the repo is the public handle `AnonySharma`.
+- **Do not read SMS.** Bank SMS reach the app only as notifications from the messaging app. There is no SMS permission and there must never be one.
+- **Never delete the user's real payments or add fake ones on their phone** while testing. The nightly check "preview" uses made-up sample payments that are display only and never stored. Do not enter the user's PIN or fingerprint to unlock the phone or the app.
+- **No account numbers are stored or shown.** Card faces show name, kind and balance only.
+- **Git identity**: commits are authored as `AnonySharma <56964985+AnonySharma@users.noreply.github.com>` (repo-local git config; run `git config user.email` before committing). Commit trailer: `Co-Authored-By: Claude <model name> <noreply@anthropic.com>` using whatever attribution the session's instructions give.
+- **Push only when the owner asks**, and only to `origin` (the private repo). Never to any employer or other GitHub. **Do not cut a release (tag, GitHub release, version bump) unless asked.** Do not treat an ambiguous "yes" as approval of an optional extra.
+- Money maths lives in `accounts.ts` (`mine`, `debit`, `balanceOf`, `liquid`) and `insights.ts`. Reuse them. Do not recompute `share ?? amount` ad hoc, and do not read `t.tag` for spending (use `lines()` / `spend()` / `tagLabel`).
+- Parser changes need a case in `ParserTest.kt`. Any new rule that rejects or accepts notifications is a parser change.
 - Prefer `rg`, `fd`, `jq` over grep, find, cat for searching.
 
-## Gotchas
-- Nightly alarm: newer Android throws SecurityException from `setAlarmClock` without `USE_EXACT_ALARM`. It is declared in the module manifest and `Review.schedule` catches the exception. A throw here crashes the app on every launch.
-- Sideloaded APKs hit Android's "Restricted setting" for notification access: App info -> menu -> Allow restricted settings.
-- After a Kotlin change always run the Gradle build; a failed build leaves the old APK and `adb install` will happily install it.
-- Icons: after `tools/make_icons.py`, run `python3 tools/sync_android_icons.py`, because the prebuild is committed and assets alone never reach the APK.
-- Drag lists (`DragList.tsx`) use fixed row heights.
-- Transfers and card bills: a section with `moves: true` (default "Money Moves", `moveTags(config)`) is not spending. Insights, the nightly total and the widget (`Store.todaySpend`) skip its categories, but balances still move.
-- Deleting categories or sections goes through `withoutCats` (config.tsx) so tags, sections, budgets and recurring items never point at a missing id. New ids come from `uniqueId`.
-- Recurring: `dueRecurring` returns every missed month (max 12) stamped on its own day; `last` is the last month posted. New items start from `lastPosted`.
-- Sheet (`components/Sheet.tsx`) lifts itself above the keyboard; pass `onBack` to step back inside it on hardware Back.
-- Ledger: `Store.MAX` is 20000 (dropping rows makes balances drift). `restoreTxns` sanitises rows and returns the count kept. `isDuplicate` merges only on equal refs or tight same-source windows; two different UPI apps are never merged.
-- Parser: payments from chat/mail apps (`NOT_PAYMENT_APPS`), incoming money, dues and promos are rejected. Any new rule needs a case in `ParserTest.kt`.
-- Backup: `allowBackup=false` plus `data_extraction_rules.xml` exclude everything, including device transfer.
-- Standing notifications: "N to tag" (id 1) and the optional quick-add one (id 2, `Store.quickAdd`, opens `tally://add`) are ongoing, but Android 14+ lets users swipe those away. `TallyListener.onNotificationRemoved` re-posts them on a user swipe (REASON_CANCEL/CANCEL_ALL only, so our own `cancel()` is not undone). This needs notification access to be granted.
-- Balance history: re-setting an account balance pushes the old `(asOf, base)` onto `Account.marks` (AccountsEditor), `parseBackup` keeps them, and `balanceTimeline` (accounts.ts) gives each payment's balance-after, written to the CSV as `balance_after`. Money received between two re-sets is not tracked, so each stretch restarts from the balance typed at its start.
+## 3. Tech stack and repo layout
+
+```
+Tally/
+  CLAUDE.md            this file
+  README.md            short public description (keep in step with the app)
+  tools/make_icons.py          draws the app icon + adaptive/monochrome/splash into app/assets
+  tools/sync_android_icons.py  copies those assets into the committed android res folders
+  app/
+    App.tsx            root: gates, layers, BackHandler, AppState, data loading
+    index.ts, app.json, package.json, tsconfig.json
+    assets/            icon.png, android-icon-*.png, splash-icon.png, author.png (About avatar)
+    src/
+      config.tsx       Config type, DEFAULT_TAGS (a large default category set) and DEFAULT_SECTIONS, parseConfig, withOthers, withoutCats, uniqueId, moveTags, learnedTag, suggestion, ConfigCtx/useConfig
+      accounts.ts      balanceOf, mine, debit, liquid, safePerDay, cycleSpend/cycleStart, balanceTimeline, bankStyle (colours), isCard
+      insights.ts      compute, subscriptions (repeat charges), habits (late-night, micro-spends), spend(), lines(), claims ("Owed to you")
+      budgets.ts       per-category and per-section budgets; spend is bounded to the calendar month of `now`, so past months work
+      history.ts       search + filters (period, account, section, amount range, dates; `parseDay`)
+      summary.ts       the month bill
+      recurring.ts     dueRecurring (catches up missed months, max 12), lastPosted
+      exporter.ts      CSV (with balance_after, formula-injection guard) and JSON backup, parseBackup
+      format.ts        rupees(), dates
+      about.ts         APP_VERSION, AUTHOR, GITHUB_URL, REPO_URL, ISSUES_URL, PACKAGE_ID (leave a URL empty to hide its row)
+      theme.tsx        tokens, THEMES, useStyles(mk), onPaper, mono font name
+      ui.tsx           Text/TextInput (IBM Plex), Slip, Cap, Rule, Leader, Mark, Btn, IconBtn, Seg, Header
+      components/      AccountIcon, AccountRow, AccountsEditor, AskEvery, BalanceCards, CategoryForm, CategorySplit, Donut, DragList, Keypad, NoteField, PaymentRow, SettingsKit, Sheet, SplitPanel, TagGrid
+      screens/         Clear (home), Gate (tag queue), Nightly, Insights, History, Summary, Settings, Sheets (Add/Edit/Details), Onboarding, Setup, Intro, Lock
+      screens/settings/  Organise (categories, sections, groups), Pages (nightly, theme, apps, budgets, recurring, guide, about), Help (FAQ, capture status)
+    modules/tally-capture/   local Expo module
+      src/index.ts     typed JS API + Txn/Account types
+      android/src/main/java/expo/modules/tallycapture/
+        TallyCaptureModule.kt  Expo bridge (28 functions/events)
+        Parser.kt              notification text -> debit (pure Kotlin, JVM tested)
+        Store.kt               SharedPreferences ledger/config/accounts JSON
+        TallyListener.kt       NotificationListenerService
+        Notifier.kt            our own notifications
+        Review.kt              nightly alarm + ReviewReceiver + BootReceiver
+        Upi.kt                 discovers installed UPI apps
+        TallyWidget.kt         home-screen widget
+      android/src/test/.../ParserTest.kt   the parser's unit tests
+      android/src/main/res/    widget layout, drawables (incl. tally_notif.xml, the status-bar icon), colours (+ night variant)
+    android/           COMMITTED prebuild (do not regenerate with `expo prebuild` casually: it holds manifest merges, icons, the signing config, gradle settings)
+```
+
+Stack: Expo SDK 58, RN 0.88, TypeScript (strict, `npx tsc --noEmit` must be clean), react-native-reanimated, expo-linear-gradient, expo-haptics, expo-local-authentication, lucide-react-native icons. Fonts: IBM Plex Sans and Mono bundled in `android/app/src/main/assets/fonts` (OFL 1.1).
+
+## 4. Build, install, test
+
+```
+cd app && npm install
+npx tsc --noEmit                                                     # must print nothing
+cd android && ./gradlew :tally-capture:testDebugUnitTest assembleRelease -q   # silent on success, ~3-5 minutes cold
+adb install -r app/android/app/build/outputs/apk/release/app-release.apk      # from repo root; also copied to app/build/outputs/apk/release/
+adb shell am start -n app.tally.spends/.MainActivity
+```
+- A failed Kotlin build leaves the old APK in place and `adb install` will happily install it. Always read the Gradle output, never assume.
+- `tsc` and the JS bundle are separate: the release build bundles JS, so a JS-only change still needs `assembleRelease`.
+- Release APKs are universal (4 ABIs, about 91.7 MB) and signed with the committed debug keystore (`android/app/debug.keystore`). That is deliberate for a sideloaded personal app. Keep `reactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64`.
+- The module has its own JVM unit tests (`ParserTest.kt`). Run them through Gradle as above. There are no JS unit tests: logic is checked by `tsc`, the web harness and the phone.
+- Icons: edit `tools/make_icons.py`, run it (needs Pillow), then **`python3 tools/sync_android_icons.py`**: the prebuild is committed, so assets alone never reach the APK.
+- `BSD sed -i` on macOS needs `sed -i ''`. When a multi-line edit is awkward, use a short python script.
+
+### Checking on a real phone (wireless adb)
+- Pair/connect with `adb pair` / `adb connect <ip>:<port>`; the port changes every time wireless debugging restarts, so re-run `adb devices`.
+- Before touching the phone: `adb shell dumpsys activity activities | rg topResumedActivity` and check the keyguard. **If another app is in front, or the screen is locked, the owner is using the phone: do not interfere.** After an install the package-update dialog may be on top; run `am start` for Tally.
+- Screenshots come back at 1080x2424 but display at about 891x2000, so multiply viewed coordinates by about 1.21 before `adb shell input tap`. Prefer `uiautomator dump` (content-desc + bounds) over guessing coordinates: the app gives every pressable an `accessibilityLabel` ("Open <account>", "Settings", ...). Dump to the device then `adb pull`, since `exec-out` is unreliable for it. `run-as` does not work on release builds.
+- Animations cannot be caught by `screencap` (too slow). Use `adb shell screenrecord --time-limit 3 --bit-rate 8000000 /sdcard/r.mp4`, tap while it runs, pull it, then `ffmpeg -vf fps=30,crop=...,scale=270:-1 frames/f%03d.png` and tile a few frames with PIL. Delete the recording afterwards.
+- **Screenshots can contain personal data** (notification shade, home screen, other apps, real balances, the Accounts page). Avoid them, crop hard, or use redacted `uiautomator` checks. Delete every phone screenshot and recording once viewed. Balances are hidden by default on the home screen (the eye), which is why home-stack frames are usually safe.
+- Keep temp files (frames, scripts, harness) out of the repo: use a scratch directory.
+
+### The web harness (not in the repo)
+UI work is first checked in a throwaway react-native-web harness: esbuild bundles `app/App.tsx` with aliases that swap `react-native` for `react-native-web`, the native module for a mock (`shims/tally.ts` with generic fake accounts/payments), reanimated for a small shim, plus `expo-*`/`lucide`/font shims; Playwright (Chromium, 411x~920 viewport at 2x) drives scenes by `aria-label` (`tap('Settings')`, `click('[aria-label^="Accounts"]')`) and writes PNGs. Notes if you rebuild it:
+- The reanimated shim's `useSharedValue` must re-render on assignment (a static ref leaves pop-ups at opacity 0), and it needs an `Easing` export.
+- Loaders: `.png` as dataurl, `.ttf` as file. Query string `?s=home&theme=light` selects start screen/theme.
+- Console errors like "React does not recognize the `accessibilityElementsHidden` prop" are harmless web-only noise.
+- The harness proves layout, not performance, keyboard behaviour or gesture feel; confirm those on the phone.
+
+## 5. App flow and navigation
+
+- `App.tsx` screen chain: Intro -> Setup (permissions) -> Onboarding (accounts) -> Gate (tag queue, blocks the app until every payment is tagged) -> Nightly check (when due) -> home (`Clear`), with Insights / Settings / History / Summary / Preview / Intro as **layers** on top.
+- `App.tsx` keeps a `layers` stack (`'settings' | 'insights' | 'preview' | 'intro' | 'history' | 'summary'`); one `BackHandler` pops it. When Settings is the top layer it first calls `settingsBack.current?.()` (Settings' own page stack), and only closes if that returns false.
+- The `Gate` is intentionally unskippable: its purpose is the product. Quick-add (`tally://add`), the widget "+" and the FAB open the Add sheet; `wantAdd` carries that request across app start.
+- `App.tsx` reloads `txns`/`accounts`/`config` when the native module emits `changed` (Store.onChange) and when the app returns to the foreground.
+- App lock (`Lock.tsx`, `expo-local-authentication`, `config.lock`) covers the app on start and when it returns from the background. `config.hideBalances` (default on) re-hides balances on open/background.
+
+## 6. Native module (Kotlin)
+
+**Storage** (`Store.kt`, SharedPreferences file `tally`): `txns` (JSON array, capped at `MAX = 20000` rows because dropping rows makes balances drift), `config` (opaque JSON from JS), `accounts` (raw JSON array), flags `track` (default true) and `quickadd` (default false). `saveConfig`/`saveAccounts` store the raw JSON and call `onChange` (-> JS `changed` event, widget refresh). `restoreTxns` sanitises every row (`sanitize`) and returns how many were kept. `delete` backs History delete. `patch` updates `refund`/`settled`. `setParts`/`cleanParts` store multi-category splits. `todaySpend` feeds the widget/nightly total and skips transfer categories. `isDuplicate` merges only on equal refs or tight same-source windows; two different UPI apps are never merged.
+
+**Capture** (`TallyListener.kt`): receives every posted notification once the user grants notification access, hands title+text to `Parser.parse`, and keeps only the parsed amount, merchant, app, ref and time (the text is discarded). If `Store.tracking` is false it ignores everything. It also re-posts our two standing notifications when the user swipes them away (`onNotificationRemoved`, only REASON_CANCEL / CANCEL_ALL so our own `cancel()` is not undone; needs notification access).
+
+**Parser rules** (`Parser.kt`, pure, ~100 lines of tests): keeps completed debits only. Rejects credits/incoming money ("Ravi paid you", refunds, reversals, cashback credited), OTPs, payment requests/collect requests, failures, pending, reminders, scheduled AutoPay, dues/overdue bills, and offer sentences (promo text is cut out before parsing so a real payment that mentions cashback survives). Payments from messengers, mail and browsers (`NOT_PAYMENT_APPS`: WhatsApp, Telegram, Signal, Truecaller, Gmail, Chrome, Messenger, Instagram) are rejected even though they can open `upi://pay`. Known UPI apps are in `UPI_APPS` (GPay, PhonePe, Paytm, BHIM, CRED, super.money); `Upi.kt` discovers other installed UPI apps at runtime by asking who handles `upi://pay` (`Parser.dynamic`), which needs the `<queries>` block in the module manifest. The super.money package id is unverified.
+
+**Our notifications** (`Notifier.kt`): per-payment "tag this" notification, the "N to tag" summary (id 1) and the optional quick-add notification (id 2, opens `tally://add`). All use the small icon `R.drawable.tally_notif` (four tally strokes with a strike, in `res/drawable/tally_notif.xml`; it must match the app mark: four strokes).
+
+**Nightly check** (`Review.kt`): `setAlarmClock` at the chosen time, re-armed by `BootReceiver` on boot and on `MY_PACKAGE_REPLACED`; `fire` shows a full-screen intent / overlay. Newer Android throws SecurityException without `USE_EXACT_ALARM` (declared in the module manifest) and `Review.schedule` catches it: **a throw here crashes the app on every launch**. `lockScreen(on)` toggles show-when-locked for the check only.
+
+**Widget** (`TallyWidget.kt`): a paper-slip styled widget (light/dark via `values-night`) showing today's spend and the pending count, with a "+" button that opens Add.
+
+**JS API** (`modules/tally-capture/src/index.ts`): `listTxns`, `classify`, `addManual` (accepts `ts` to backdate recurring posts), `setParts`, `deleteTxns`, `patchTxn`, `restoreTxns`, `loadConfig/saveConfig`, `listAccounts/saveAccounts`, `hasAccess`, `openAccessSettings`, `openAppInfo`, `isTracking/setTracking`, `isQuickAdd/setQuickAdd`, `scheduleReview`, `canOverlay`/`canFullScreen` (+ settings openers), `lockScreen`, `installedUpi`, `saveToDownloads`, `onChanged`. **An Expo native `Function` takes at most 8 arguments**: pass JSON for anything bigger. Adding a native function means updating `TallyCaptureModule.kt`, the `TallyNative` interface and the exported wrapper.
+
+## 7. Data model
+
+- `Txn`: `id`, `amount`, `merchant`, `app`, `ts`, `source` ('notif' | 'manual'), `tag` (category id or null = untagged), `account` (id or null), optional `share` (my part; equals `amount` unless a group bill), `parts` (multi-category split: lines add up to `amount`, `tag` is the biggest), `group` (split group name), `note`, `ref`, `refund` (money that came back), `settled` (friends paid back the non-mine part).
+- `Account`: `id`, `name`, `kind` ('bank' | 'cash' | 'card'), `base` + `asOf` (balance as typed, and when), `marks` (earlier `(ts, base)` pairs pushed whenever a balance is re-set), and for cards `cycle` (statement day 1-28), `cap` (limit), `goal` (optional spend target). `icon` (ids in `ACCOUNT_ICON_IDS`, pictures in `AccountIcon.tsx`) is separate from `kind`: existing accounts have no icon (null) until chosen; new ones start with the icon matching their kind.
+- `Config` (`config.tsx`, parsed defensively by `parseConfig`): `tags` (categories: id/label/icon/color), `sections` (chips of categories; each has its own generated "Other" category via `withOthers`; `moves: true` marks money-movement sections), `groups` (split group names), `groupPeople` (remembered head-count per group), `hints` (merchant -> category), `review` (nightly), `theme`, `introSeen`, `budgets` + `sectionBudgets`, `recurring`, `payday`, `hideBalances`, `lock`, `askEvery` (merchant keys always asked), and so on. New fields need a default in `DEFAULT_CONFIG` and tolerant parsing so old backups still load.
+- Balances **derive from txns**: `balanceOf(account, txns)`. Deleting a payment restores the balance. Money received is not tracked, so after salary lands the user re-sets a balance; each re-set starts a new stretch.
+
+## 8. Money logic worth knowing
+
+- Transfers and card bills: a section with `moves: true` (default "Money Moves", `moveTags(config)`) is not spending. Insights, the nightly total, the widget (`Store.todaySpend`) skip its categories, but balances still move.
+- Credit cards: no balance (`base` 0). `cycleSpend`/`cycleStart` drive the card's open-cycle spend vs `cap`/`goal`. Card spends never lower `liquid()`, which is what the home total and "safe per day" use. `safePerDay` = liquid money minus cards' open cycle spend, over the days to payday (`config.payday`, set on the Budgets page): a rough guess because income is not tracked. Paying a card bill from a bank is not matched to the card (that is backlog #22).
+- Group bills: `share` is my part; `gap = amount - share` goes to the "Owed to you" claims bucket (ungrouped key `''`), cleared by `settled`. Split asks the head-count and remembers it per group.
+- Refunds reduce what a payment cost (`refund`); the parser rejects incoming refund notifications, so refunds are entered by hand.
+- Recurring: `dueRecurring` returns every missed month (max 12) stamped on its own day; `last` is the last month posted; new items start from `lastPosted`. Posts are `addManual` with a backdated `ts`.
+- Deleting categories or sections goes through `withoutCats` so tags, sections, budgets and recurring items never point at a missing id. New ids come from `uniqueId`.
+- "Always ask" (`askEvery`, `suggestion()`): learned/suggested categories are only pre-selected; the owner still confirms. `learnedTag` learns from history.
 - History filters: amount range and dates are typed text (`Filters.min/max/from/to`, parsed by `parseDay`); unreadable values are ignored rather than blocking the list.
-- Balances (`components/BalanceCards.tsx`): the figure is tapped to edit (no pencil); each row and the total have an animated eye. `config.hideBalances` (default on) hides them each time the app opens and whenever it goes to the background; revealing is never saved. A hidden balance stays hidden while being edited (the box starts empty).
-- Credit cards: `Account.kind` is `'bank' | 'cash' | 'card'`. A card has no balance (`base` 0): `cycle` (statement day 1-28), `cap` (the card's limit) and `goal` (optional spend target) drive `cycleSpend` / `cycleStart` in `accounts.ts`. Card spends never lower `liquid()`, which is what the home total and "safe per day" use. `safePerDay` (payday in `config.payday`, set on the Budgets page) is liquid money minus the cards' open cycle spend, over the days to payday: a rough guess because income is not tracked. Paying a card bill from a bank is not matched to the card (that needs #22).
-- Habits (`insights.ts` `habits`), "Always ask" (`config.askEvery`, `suggestion()`), claims bucket ("Owed to you": `gap = amount - share`, ungrouped key `''`) and category parts (`Txn.parts`, set through native `setParts`, read through `lines()`/`spend()`/`tagLabel`) are in place: use those helpers instead of reading `t.tag` for spending.
-- Accounts are shown as a card stack (`Stack`/`Popup`/`Face` in `BalanceCards.tsx`): every account is a name-and-amount strip, in a fixed order. Tapping one draws the full card out of its own strip as a pop-up (`Modal`: it starts as the strip, rises out from behind the strips in front of it (the Popup draws dimmed copies of them over the card, fading as it pops forward) and unfolds to the middle of the screen over a dimmed backdrop, leaving an empty slot in the wallet until it goes back, and closing sends it back; it rides up only as far as needed to clear the keyboard; backdrop tap or Back closes it). Balance editing and the eye live on that card, the keyboard never covers it. Faces are gradients of `bankStyle` colour (always dark enough for white text, so they ignore the theme). They show no account numbers, because Tally never stores any. The harness scenes `stack-*` render it (its reanimated shim needs a re-rendering `useSharedValue` for the pop-up to show).
-- Account icons: `Account.icon` (ids in `ACCOUNT_ICON_IDS`, pictures in `components/AccountIcon.tsx`) is chosen in the accounts editor and is separate from `kind`, which drives behaviour. Existing accounts have no icon (missing = null) until the user picks one; new accounts start with the icon matching their kind. The editor lists existing accounts first, then "Add another".
+- Balance history: `balanceTimeline` gives each payment's balance-after, written to the CSV as `balance_after`.
+
+## 9. UI: the "bill" look
+
+The whole app is a desk with paper receipts on it. Keep it; the owner likes it and asked to double down.
+- The desk is the app background; content sits on `Slip` (`ui.tsx`: paper colour, torn zigzag bottom edge) which switches children to paper colours via `onPaper`. **Content inside a `Slip` needs paper styles**: write a child component that calls `useStyles(mk)`, or `useStyles((t) => mk(onPaper(t)))`. A style object built outside the Slip gets desk colours and is unreadable.
+- `Text`/`TextInput` come from `src/ui` (IBM Plex). Figures use the `mono` font. Section captions use `Cap` (mono, caps, letter-spaced). Dotted leaders (`Leader`/`Rule`) are drawn as clipped text because dotted borders render solid on Android.
+- Use theme tokens through `useStyles(mk)`; never hard-code colours. Exceptions: category colours (data), and account card faces, which are gradients from `bankStyle` that are always dark enough for white text.
+- Motion: short fades and timing animations. No springs, no bounce.
+- **No nested vertical scrollers anywhere** (the owner called this out). A screen or form has one vertical scroller. `TagGrid` is a plain `View`; the only horizontal scrollers are tab/chip strips. The one capped list is `Clear.tsx`'s floating section dial menu (single scroller) and `Sheet`'s height cap.
+- Sheets (`components/Sheet.tsx`) lift themselves above the keyboard; pass `onBack` to step back inside one on hardware Back. The Add sheet is bottom-anchored for thumb reach. Add/edit **forms** (category, section, group, recurring) are not sheets: `FormSheet` in `SettingsKit` is a full-screen `Modal` page with a Back header, keyboard-aware padding and a pinned footer (`scroll={false}` for forms that manage their own scroller).
+- Drag lists (`DragList.tsx`) use fixed row heights. Reordering inside a section reorders `section.tags`.
+- Accessibility: pressables carry `accessibilityRole` and `accessibilityLabel` (the phone-driving tricks above depend on them). A full TalkBack pass is backlog #23.
+
+### Home (`Clear.tsx`) and the account stack (`BalanceCards.tsx`)
+- Home shows today's slip (receipt of tagged payments, total, "ALL TAGGED" stamp), the accounts card stack, budgets, and the FAB. Holding the FAB and sliding onto a section opens Add in that section.
+- Accounts are a **wallet**: every account is a name-and-amount strip in a fixed order (`strip` height `PEEK + 14`, each overlapping the next by 14, later strips on top via `zIndex`). Tapping one (`lift`) measures the strips with `measureInWindow` and opens `Popup` (an RN `Modal`).
+- `Popup` animation (shared value `p`, 420 ms out / 300 ms back, cubic): the card starts exactly on its strip (same top/height/width), rises and unfolds (`top`, `height`, `opacity` interpolated) to the vertical middle of the screen (clamped above the keyboard when a balance is being typed), over a dimmed backdrop. It comes out **from behind the strips in front of it**: `FrontStrip` draws dimmed copies of the strips after it above the card and fades them out as it pops forward. The wallet keeps an **empty slot** (`s.slot`) where the card was until it goes back. Backdrop tap, the Back key or `close()` reverses it.
+- Balance editing and the eye live on the pulled-out card (`Face`); the figure is tapped to edit (no pencil); each row and the total have an animated eye. A hidden balance stays hidden while edited (the box starts empty). Revealing is never saved.
+- `Stack` keeps a ref per strip; `Popup` takes `at` (its own strip's rect) and `front` (rects of later strips).
+
+### Settings (`Settings.tsx`)
+One scrolling home of everyday things under a capture-status row ("Catching your payments" / "Not catching payments", re-read on app foreground): **Money** (Accounts and balances, Recurring payments, Budgets and payday, Insights), **Tagging** (Categories & sections, Nightly check), **Privacy and look** (Hide balances and App lock switches, Theme). Rarely used things sit behind a **More** slip of three menus: **Capture** (Track from notifications, Quick-add notification, Payment apps), **Data** (Export CSV, Full backup, Restore; its status message shows on that page), **Help and about** (Setup guide, Check capture status, FAQ and fixes, About and privacy). About is also the footer. Editors open their own page through a page stack (`stack: Page[]`, `go`/`back`; `backRef` lets App ask Settings to step back first). The accounts page embeds `AccountsEditor` with a pinned Save. Leaf pages: `settings/Organise.tsx`, `settings/Pages.tsx`, `settings/Help.tsx`; shared pieces in `SettingsKit.tsx` (`Page`, `Row`, `Toggle`, `FormSheet`). **About** is redesigned: hero, "Made by" card with the bundled avatar `assets/author.png` (the app has no network, so images must be bundled), a Privacy slip, and "The app" links. Restore needs a second tap to confirm.
+The owner's rule for Settings: keep what most users touch often on the page, group the rest into menus; do not hide everything and do not dump everything.
+
+### Other screens
+- `Gate`: tag queue (pick account or cash, category via `TagGrid`, optional note, split/group/parts). `Nightly`: full-screen end-of-day review. `Insights`: spend, habits, subscriptions, claims. `History`: search, filters, long-press to select then delete (`Tally.deleteTxns`). `Summary`: the month bill. `Intro`/`Setup`/`Onboarding`: first run (permissions need the "Restricted setting" workaround for sideloaded APKs).
+- Account editor (`AccountsEditor`): lists existing accounts first, then "Add another"; re-setting a balance pushes the old `(asOf, base)` onto `marks`; kind and icon pickers; card fields.
+
+## 10. Gotchas (each one cost time once)
+
+- Sideloaded APKs hit Android's "Restricted setting" for notification access: App info -> menu -> Allow restricted settings. The in-app guide and FAQ say so.
+- Standing notifications ("N to tag", quick-add) can be swiped away on Android 14+; the listener re-posts them (needs notification access).
+- Backup: `allowBackup=false` plus `data_extraction_rules.xml` exclude everything including device transfer. Do not weaken this.
+- The release keystore is the debug one on purpose (sideloaded personal app); updating over an install works because the key is stable. Changing the signing key forces an uninstall, which wipes the ledger.
+- `adb install -r` keeps data. A fresh install after uninstall loses everything: never uninstall on the owner's phone.
+- Manifest: `MainActivity` is `showWhenLocked`/`turnScreenOn` for the nightly check; JS turns it off again outside the check with `lockScreen`.
+- Expo module function arity limit is 8 (see section 6). Native `saveAccounts`/`saveConfig` store raw JSON: JS owns the schema, so keep parsing tolerant.
+- Reanimated shared values read in a Modal: the Modal content mounts on the next frame; the first frame can flash, so initial opacity is 0 and fades in.
+- `Pressable` refs for `measureInWindow` need `collapsable={false}`.
+- Keyboard: `useKeyboardReveal` (in `BalanceCards.tsx`) is still used by Clear/Nightly for their scroll padding; the popup card handles its own keyboard clearance.
+- The popup `Face` is a plain `View` on purpose: the card measures its own height (`onLayout`) to know where to stop, so avoid layout-animation wrappers around it.
+- Windows/IDE paths and device addresses must never be written into committed files.
+
+## 11. Verification checklist before saying "done"
+
+The owner has twice been told UI was finished when screens were missing. So:
+1. `npx tsc --noEmit` clean.
+2. Gradle build clean (and `ParserTest` passes if the parser changed).
+3. Look at **every screen you touched** in the harness, dark and light where colours matter; look at the real phone for gestures, keyboard, animation (screenrecord), and anything that depends on real Android behaviour.
+4. State plainly what was and was not seen on the phone. Do not say "done" for views you did not look at.
+5. Delete temporary screenshots/recordings. Do not leave phone state changed (settings toggled, test payments added).
+6. Update this file and `README.md` if behaviour, layout or rules changed.
+
+Things not yet verified on a real phone (as of this writing): Insights Habits, "Owed to you", the Add sheet's split, the account icon picker, credit-card editing, the widget, the quick-add notification, the `balance_after` CSV, the Nightly keyboard reveal, closing animation of the account card. There is no Kotlin test for `Store.cleanParts`.
+
+## 12. Releases
+
+Only when the owner asks. Current release: v1.0.1 (v1.0.0 before it); the repo may have more local commits than the latest tag.
+1. Bump the version everywhere: `app/app.json` (`version`, `android.versionCode`), `app/android/app/build.gradle` (`versionCode`, `versionName`), `app/src/about.ts` (`APP_VERSION`), and `README.md` if it mentions it. versionCode must increase.
+2. `npx tsc --noEmit`, then the Gradle build (section 4); install on the phone and sanity-check start-up (a crash on launch has happened twice: nightly alarm, bad config parse).
+3. Commit, push to `origin`, tag `vX.Y.Z`, then `gh release create vX.Y.Z --repo AnonySharma/tally` with the APK renamed `Tally-vX.Y.Z.apk` as the asset (universal, about 91.7 MB) and notes shaped like earlier ones (Added / Changed / Fixed and hardened / Notes). Use the `gh` CLI, never the employer's GitHub.
+4. Releases stay universal (4 ABIs). Do not ship an ABI-split build.
+
+## 13. Backlog and known gaps
+
+- #22 Destination account on own-account transfers (so a card-bill payment from a bank settles the card's cycle). Not started; do not start without confirmation.
+- #23 Accessibility pass with TalkBack. Not started.
+- #24 Verify the capture/accuracy/money batches with real notifications; blocked until the owner makes a real small payment. Do not fake payments.
+- Credit card accounts, cycle, cap, safe-per-day: implemented; phone verification of card editing still pending.
+- Money received is not tracked (no income), so "safe per day" is a rough guess.
+- The super.money package id is unverified.
+
+## 14. Working style the owner expects
+
+- **Explain big plans first and get approval before implementing** ("explain the tasks first, I approve then implement"). Small, clearly requested changes can just be done. When the owner delegates a design decision ("decide properly"), decide, then show it.
+- Do not claim UI is done until you have seen every screen (harness plus phone). Report honestly, including gaps.
+- In their words "groups" can mean sections (the chips of categories), not split groups: confirm ambiguous terms.
+- They think like a user of a real wallet/receipt: animations should be physical (a card comes out of its sleeve, behind the cards in front, leaving a gap), forms should be full pages, nothing should scroll inside something that scrolls, and an icon should match the brand mark exactly (four tally strokes).
+- Keep screenshots of personal screens out of conversation; do not touch the phone while they are using it.
+- Keep replies short and plain; give a recommendation instead of an option list; end with the next concrete step (push? release?) as its own question.
+- The owner's phone is the test device. Never push or release without being asked, and check `git status` and `git log origin/main..HEAD` before reporting what is local.
