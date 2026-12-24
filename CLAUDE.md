@@ -8,7 +8,7 @@ Tally is a native Android app (Expo SDK 58, React Native 0.88, TypeScript, plus 
 
 The product is one idea: "tag every payment". Balances, budgets, insights, the nightly check, recurring items and so on exist only to support that. **Do not add features the owner did not ask for.**
 
-Package id `app.tally.spends`. Version lives in four places that must move together (see section 12). Repo: private `AnonySharma/tally` on GitHub; `origin` is that repo and nothing else.
+Package id `app.tally.spends`. Version lives in four places that must move together (see section 13). Repo: private `AnonySharma/tally` on GitHub; `origin` is that repo and nothing else.
 
 ## 2. Hard rules (never break these)
 
@@ -143,7 +143,37 @@ UI work is first checked in a throwaway react-native-web harness: esbuild bundle
 - History filters: amount range and dates are typed text (`Filters.min/max/from/to`, parsed by `parseDay`); unreadable values are ignored rather than blocking the list.
 - Balance history: `balanceTimeline` gives each payment's balance-after, written to the CSV as `balance_after`.
 
-## 9. UI: the "bill" look
+## 9. Design philosophy
+
+Tally is one idea carried through a handful of consistent metaphors. When you design anything new, check it against these before writing code. Most of them came from the owner correcting a first attempt.
+
+**1. Friction is the product, and it is spent only where it belongs.** The app exists to make a person stop and tag every UPI payment, so the tag queue (`Gate`) cannot be skipped and the nightly check is full-screen. Everything else must be *low* friction so that the one forced step feels worth it: one-handed, few taps, sensible defaults (learned and suggested categories, remembered head-counts, remembered groups, the last-used account), no confirmation dialogs for harmless actions, and an obvious "all tagged" reward state. Never add a second thing the user is forced to do. Never add a way around the first.
+
+**2. The receipt is the metaphor, and it is literal.** The app is a dark desk with paper slips lying on it. Slips have a torn zigzag edge, dotted leaders between a label and its figure (`Leader`), double rules, mono caps captions (`Cap`), a rubber-stamp "ALL TAGGED", a barcode-like footer and a ticket number. Money figures are always mono (IBM Plex Mono); words are IBM Plex Sans. Hierarchy comes from weight, size and caps, not from boxes, shadows or colour fills. The brand mark is four ink strokes struck through by a gold line (a tally of five): the app icon, the in-app `Mark`, the About hero and the status-bar notification icon must all show **four** strokes plus the strike. When in doubt, ask "would this look right printed by a till?" If a new screen looks like a generic Material or iOS settings list, it is wrong.
+
+**3. Motion is physical, honest and short.** An element that leaves a place should visibly come from that place and leave the place marked as empty: an account card is drawn out of its own strip, from behind the cards in front of it, rises to the middle of the screen over a dimmed backdrop, and the wallet keeps an empty slot until it is put back; closing plays it in reverse. Durations are about 300-450 ms with cubic easing; fades are shorter. No springs, no bounce, no overshoot, no decorative looping animation. Motion explains where something went or came from; it is never there to look clever. If you cannot say what the motion explains, cut it. Verify motion on the phone with a screen recording, because a still screenshot cannot show it.
+
+**4. One thing per surface; nothing scrolls inside something that scrolls.** A page has one purpose and one vertical scroller. Forms are full pages with a Back header, a pinned footer and keyboard clearance, not cramped bottom sheets. Sheets are only for quick, small, thumb-reach actions (Add). Never nest vertical scrollers: grow the content and let the page scroll, or paginate. A floating menu that must be capped is the single scroller in its own surface.
+
+**5. Progressive disclosure by frequency.** Ask "what does most of the people use most of the time?" and put exactly that on the main page; group the rest into a few named menus (Capture, Data, Help and about). Do not push everything out onto the page (long and boring) and do not bury everything in sub-menus (empty and tedious). Two or three rows inside a group page is a smell: merge groups or promote the rows. Switches that people flip often sit on the page itself; editors open their own page; rarely used actions live one level down.
+
+**6. Thumb reach.** The owner uses a tall phone one-handed. Primary actions sit in the lower half: the Add sheet is bottom-anchored, the FAB is bottom-right, holding the FAB and sliding onto a section opens Add in that section, and the wallet's pop-up card lands in the middle, clear of the keyboard. Top-of-screen controls are for navigation (Back, History, Insights, Settings), never for the main task.
+
+**7. Privacy is a visible feature, not a footnote.** Balances are hidden behind an eye by default each time the app opens and whenever it goes to the background, and a hidden balance stays hidden while it is edited. No account numbers exist anywhere in the UI. There is no network, and the app says so in plain words (About, FAQ, Setup guide) because trust is part of the product. A design that would be better with a network call is not allowed to have one.
+
+**8. Honest numbers.** Never show more certainty than the data has. "Safe per day" is labelled as a rough guess because income is not tracked; balances before the last re-set cannot be reconstructed, and the app says so; the owner re-sets a balance when salary lands. Show counts, ranges and "None" instead of invented values. Sample data in previews is clearly sample and is never stored. When something is unknown, prefer an empty state with one clear next step over a chart of nothing.
+
+**9. Plain words, Indian context.** Copy is short, concrete and kind: say what happened and what to do next ("Open App info, tap the menu, choose Allow restricted settings"), not what the code did. No jargon, no exclamation marks, no emoji, no marketing tone. Use the user's own vocabulary: UPI, GPay/PhonePe/Paytm/BHIM/CRED, rupee amounts with the ₹ sign, cash, cards and bills, "tag", "section", "group". Labels are nouns for things and verbs for actions. Error and empty states always offer the way forward.
+
+**10. One component per job, tokens not colours.** Reuse `Slip`, `Row`, `Page`, `FormSheet`, `Sheet`, `TagGrid`, `Btn`, `Cap`, `Rule`, `Leader`, `Header`, `Toggle`. If two screens need the same thing, extract it; do not fork a near-copy. Colours, radii and fonts come from `theme.tsx` tokens through `useStyles(mk)`, which is how light, dark and auto themes stay right for free. The only fixed colours are category colours (user data) and the gradients on account card faces (always dark enough for white text, so they ignore the theme). Radii are small (4-6 px on controls, 14-16 px on cards); strokes are 1-1.5 px lines, not blobs.
+
+**11. Accessible by construction.** Every pressable has an `accessibilityRole` and a descriptive `accessibilityLabel`; toggles use `role="switch"` with checked state; targets are at least about 44 px; text contrast holds in both themes; dynamic status messages use live regions. These labels also make the screens drivable by `uiautomator` and the web harness, so they are part of how we test. A full TalkBack pass is still backlog #23.
+
+**12. Decide, then show.** When the owner delegates a design choice ("decide properly"), make the call using these principles, build it, show the result, and explain the reasoning briefly. When a choice is large or irreversible (new navigation, removing a feature, a new permission), explain it first and get approval. When their feedback is about a *feeling* ("looks boring", "doesn't come out like a wallet"), find the physical or structural reason behind it rather than tweaking spacing.
+
+**What we do not do:** feature creep beyond tagging; dashboards for their own sake; gamification, streaks or badges; ads, upsells, accounts or sync; dark patterns; pull-to-refresh spinners for local data; skeleton screens (everything is local and instant); decorative gradients (except account cards, which are the one place colour carries identity); icons without a label where meaning is not obvious.
+
+## 10. UI: the "bill" look
 
 The whole app is a desk with paper receipts on it. Keep it; the owner likes it and asked to double down.
 - The desk is the app background; content sits on `Slip` (`ui.tsx`: paper colour, torn zigzag bottom edge) which switches children to paper colours via `onPaper`. **Content inside a `Slip` needs paper styles**: write a child component that calls `useStyles(mk)`, or `useStyles((t) => mk(onPaper(t)))`. A style object built outside the Slip gets desk colours and is unreadable.
@@ -170,7 +200,7 @@ The owner's rule for Settings: keep what most users touch often on the page, gro
 - `Gate`: tag queue (pick account or cash, category via `TagGrid`, optional note, split/group/parts). `Nightly`: full-screen end-of-day review. `Insights`: spend, habits, subscriptions, claims. `History`: search, filters, long-press to select then delete (`Tally.deleteTxns`). `Summary`: the month bill. `Intro`/`Setup`/`Onboarding`: first run (permissions need the "Restricted setting" workaround for sideloaded APKs).
 - Account editor (`AccountsEditor`): lists existing accounts first, then "Add another"; re-setting a balance pushes the old `(asOf, base)` onto `marks`; kind and icon pickers; card fields.
 
-## 10. Gotchas (each one cost time once)
+## 11. Gotchas (each one cost time once)
 
 - Sideloaded APKs hit Android's "Restricted setting" for notification access: App info -> menu -> Allow restricted settings. The in-app guide and FAQ say so.
 - Standing notifications ("N to tag", quick-add) can be swiped away on Android 14+; the listener re-posts them (needs notification access).
@@ -185,7 +215,7 @@ The owner's rule for Settings: keep what most users touch often on the page, gro
 - The popup `Face` is a plain `View` on purpose: the card measures its own height (`onLayout`) to know where to stop, so avoid layout-animation wrappers around it.
 - Windows/IDE paths and device addresses must never be written into committed files.
 
-## 11. Verification checklist before saying "done"
+## 12. Verification checklist before saying "done"
 
 The owner has twice been told UI was finished when screens were missing. So:
 1. `npx tsc --noEmit` clean.
@@ -197,7 +227,7 @@ The owner has twice been told UI was finished when screens were missing. So:
 
 Things not yet verified on a real phone (as of this writing): Insights Habits, "Owed to you", the Add sheet's split, the account icon picker, credit-card editing, the widget, the quick-add notification, the `balance_after` CSV, the Nightly keyboard reveal, closing animation of the account card. There is no Kotlin test for `Store.cleanParts`.
 
-## 12. Releases
+## 13. Releases
 
 Only when the owner asks. Current release: v1.0.1 (v1.0.0 before it); the repo may have more local commits than the latest tag.
 1. Bump the version everywhere: `app/app.json` (`version`, `android.versionCode`), `app/android/app/build.gradle` (`versionCode`, `versionName`), `app/src/about.ts` (`APP_VERSION`), and `README.md` if it mentions it. versionCode must increase.
@@ -205,7 +235,7 @@ Only when the owner asks. Current release: v1.0.1 (v1.0.0 before it); the repo m
 3. Commit, push to `origin`, tag `vX.Y.Z`, then `gh release create vX.Y.Z --repo AnonySharma/tally` with the APK renamed `Tally-vX.Y.Z.apk` as the asset (universal, about 91.7 MB) and notes shaped like earlier ones (Added / Changed / Fixed and hardened / Notes). Use the `gh` CLI, never the employer's GitHub.
 4. Releases stay universal (4 ABIs). Do not ship an ABI-split build.
 
-## 13. Backlog and known gaps
+## 14. Backlog and known gaps
 
 - #22 Destination account on own-account transfers (so a card-bill payment from a bank settles the card's cycle). Not started; do not start without confirmation.
 - #23 Accessibility pass with TalkBack. Not started.
@@ -214,7 +244,7 @@ Only when the owner asks. Current release: v1.0.1 (v1.0.0 before it); the repo m
 - Money received is not tracked (no income), so "safe per day" is a rough guess.
 - The super.money package id is unverified.
 
-## 14. Working style the owner expects
+## 15. Working style the owner expects
 
 - **Explain big plans first and get approval before implementing** ("explain the tasks first, I approve then implement"). Small, clearly requested changes can just be done. When the owner delegates a design decision ("decide properly"), decide, then show it.
 - Do not claim UI is done until you have seen every screen (harness plus phone). Report honestly, including gaps.
