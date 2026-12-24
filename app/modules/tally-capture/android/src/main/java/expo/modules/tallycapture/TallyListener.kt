@@ -14,6 +14,7 @@ class TallyListener : NotificationListenerService() {
   }
 
   private fun handle(sbn: StatusBarNotification) {
+    if (!Store.tracking(this)) return
     if (sbn.packageName == packageName) return
     if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
     val x = sbn.notification.extras

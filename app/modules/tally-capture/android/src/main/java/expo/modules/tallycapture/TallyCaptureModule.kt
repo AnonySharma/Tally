@@ -71,6 +71,9 @@ class TallyCaptureModule : Module() {
       org.json.JSONArray(found.map { (p, l) -> org.json.JSONObject().put("pkg", p).put("label", l).put("known", Parser.UPI_APPS.containsKey(p)) }).toString()
     }
 
+    Function("isTracking") { Store.tracking(ctx) }
+    Function("setTracking") { on: Boolean -> Store.setTracking(ctx, on) }
+
     Function("hasAccess") { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
     Function("openAccessSettings") { launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     /** Sideloaded apps must be allowed "restricted settings" here before Android lets the user enable access. */

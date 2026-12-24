@@ -5,11 +5,13 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.RemoteViews
 import java.text.NumberFormat
 import java.util.Locale
 
-/** Home-screen widget: today's spend and how many payments still need a tag. Tap opens the app. */
+/** Home-screen widget: today's spend and how many payments still need a tag. Tap opens the app; the + button opens the Add sheet. */
 class TallyWidget : AppWidgetProvider() {
   override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
     ids.forEach { mgr.updateAppWidget(it, build(context)) }
@@ -25,6 +27,11 @@ class TallyWidget : AppWidgetProvider() {
       v.setInt(R.id.tally_pending, "setBackgroundResource", if (pending == 0) R.drawable.tally_pill_ok else R.drawable.tally_pill_warn)
       val open = c.packageManager.getLaunchIntentForPackage(c.packageName)
       if (open != null) v.setOnClickPendingIntent(R.id.tally_root, PendingIntent.getActivity(c, 7, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+      // The + button opens the Add sheet directly (the app reads tally://add when it comes to the front).
+      if (open != null) {
+        val add = Intent(open).setData(Uri.parse("tally://add")).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        v.setOnClickPendingIntent(R.id.tally_add, PendingIntent.getActivity(c, 8, add, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+      }
       return v
     }
 

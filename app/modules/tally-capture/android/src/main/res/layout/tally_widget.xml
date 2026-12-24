@@ -8,4 +8,7 @@
   </LinearLayout>
   <TextView android:id="@+id/tally_pending" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:paddingHorizontal="12dp" android:paddingVertical="6dp" android:text="All tagged" android:textColor="#0B1F14" android:textSize="13sp" android:textStyle="bold" />
+  <TextView android:id="@+id/tally_add" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="10dp"
+    android:gravity="center" android:text="+" android:textColor="#0B1F14" android:textSize="26sp" android:textStyle="bold"
+    android:background="@drawable/tally_pill_ok" android:contentDescription="Add a payment" />
 </LinearLayout>

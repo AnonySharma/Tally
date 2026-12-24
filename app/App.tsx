@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, BackHandler, PermissionsAndroid, Platform, ToastAndroid, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Linking, PermissionsAndroid, Platform, ToastAndroid, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -77,6 +77,15 @@ function Root() {
     });
     return () => { sub.remove(); app.remove(); };
   }, [reload]);
+
+  // The home-screen widget's + button opens the app with tally://add: show the Add sheet once the app is usable (set up, and unlocked if the app lock is on).
+  const [wantAdd, setWantAdd] = useState(false);
+  useEffect(() => {
+    const isAdd = (u?: string | null) => u === 'tally://add';
+    Linking.getInitialURL().then(u => { if (isAdd(u)) setWantAdd(true); }).catch(() => {});
+    const sub = Linking.addEventListener('url', e => { if (isAdd(e.url)) setWantAdd(true); });
+    return () => sub.remove();
+  }, []);
 
   // Oldest first: a payment that arrives while one is being tagged joins the end instead of replacing the slip under the finger.
   const queue = useMemo(() => txns.filter(t => !t.tag).sort((a, b) => a.ts - b.ts), [txns]);
@@ -170,6 +179,9 @@ function Root() {
   };
 
   const firstRun = !config.introSeen;
+  useEffect(() => {
+    if (wantAdd && setupDone && accounts.length > 0 && !firstRun && (!config.lock || unlocked)) { setWantAdd(false); openAdd(); }
+  }, [wantAdd, setupDone, accounts.length, firstRun, config.lock, unlocked]);
   const endIntro = () => { if (firstRun) updateConfig({ ...config, introSeen: true }); else pop(); };
   const introAct = {
     get: async () => ({ access: Tally.hasAccess(), alerts: await canPostCheck(), overlay: Tally.canOverlay(), full: Tally.canFullScreen() }),

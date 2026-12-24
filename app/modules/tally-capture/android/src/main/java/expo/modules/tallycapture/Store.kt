@@ -20,6 +20,10 @@ object Store {
 
   private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+  /** Off = the notification listener ignores everything (payments are then added by hand). On by default. */
+  fun tracking(c: Context): Boolean = prefs(c).getBoolean("track", true)
+  fun setTracking(c: Context, on: Boolean) { prefs(c).edit().putBoolean("track", on).apply() }
+
   @Synchronized fun json(c: Context): String = prefs(c).getString(KEY, "[]") ?: "[]"
 
   private fun read(c: Context) = JSONArray(json(c))

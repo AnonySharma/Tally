@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Archive, BarChart3, Bell, BookOpen, FileSpreadsheet, Info, LayoutGrid, Lock as LockIcon, Palette, PiggyBank, Repeat, RotateCcw, Smartphone, Wallet } from 'lucide-react-native';
+import { Archive, BarChart3, Bell, BookOpen, Eye, FileSpreadsheet, Info, LayoutGrid, Lock as LockIcon, Palette, PiggyBank, Repeat, RotateCcw, Smartphone, Wallet } from 'lucide-react-native';
 import type { Account } from '../../modules/tally-capture/src';
+import * as Tally from '../../modules/tally-capture/src';
 import * as LocalAuth from 'expo-local-authentication';
 import { authenticate } from './Lock';
 import { fmtTime, Label, mk, Row, Toggle } from '../components/SettingsKit';
@@ -70,6 +71,8 @@ function HomeList({ go, onAccounts, onInsights, run, restoreTap, sure, setMsg }:
   const { config, setConfig } = useConfig();
   const r = config.review;
   const budgets = Object.values(config.budgets).filter(v => v > 0).length + Object.values(config.sectionBudgets).filter(v => v > 0).length;
+  const [tracking, setTracking] = useState(() => Tally.isTracking());
+  const setTrack = (on: boolean) => { Tally.setTracking(on); setTracking(on); };
   const setLock = async (on: boolean) => {
     if (on) {
       if ((await LocalAuth.getEnrolledLevelAsync().catch(() => 0)) === 0) { setMsg('Set a screen lock on this phone first'); return; }
@@ -89,6 +92,8 @@ function HomeList({ go, onAccounts, onInsights, run, restoreTap, sure, setMsg }:
       <Row icon={PiggyBank} label="Monthly budgets" value={`${budgets || 'None'}`} onPress={() => go('budgets')} />
       <Row icon={BarChart3} label="Insights" onPress={onInsights} />
       <Row icon={Smartphone} label="Payment apps" onPress={() => go('apps')} last />
+      <Label>Capture</Label>
+      <Row icon={Eye} label="Track from notifications" sub={tracking ? 'Payments are picked up from UPI and bank notifications' : 'Off: nothing new is recorded. Add payments by hand with the + button'} right={<Toggle value={tracking} onChange={setTrack} label="Track from notifications" />} last />
       <Label>Data</Label>
       <Row icon={FileSpreadsheet} label="Export transactions" value="CSV" onPress={() => run('csv')} />
       <Row icon={Archive} label="Full backup" value="JSON" onPress={() => run('backup')} />

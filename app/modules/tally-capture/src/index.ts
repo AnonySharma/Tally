@@ -42,6 +42,8 @@ interface TallyNative {
   openOverlaySettings(): void;
   openFullScreenSettings(): void;
   lockScreen(on: boolean): void;
+  isTracking(): boolean;
+  setTracking(on: boolean): void;
   restoreTxns(json: string): number;
   deleteTxns(idsJson: string): number;
   patchTxn(id: string, json: string): boolean;
@@ -64,6 +66,9 @@ export const saveConfig = (json: string) => native.saveConfig(json);
 export const listAccounts = (): Account[] => JSON.parse(native.accounts());
 export const saveAccounts = (a: Account[]) => native.saveAccounts(JSON.stringify(a));
 export const refresh = () => native.refresh();
+/** Whether payments are recorded from notifications. Off keeps the listener running but ignoring everything. */
+export const isTracking = () => native.isTracking();
+export const setTracking = (on: boolean) => native.setTracking(on);
 export const hasAccess = () => native.hasAccess();
 export const openAccessSettings = () => native.openAccessSettings();
 export const openAppInfo = () => native.openAppInfo();
