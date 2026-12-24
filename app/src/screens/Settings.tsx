@@ -1,24 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Archive, Check, Palette, RotateCcw, Smartphone, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, BookOpen, Info, SquareArrowOutUpRight, Minus, Moon, PiggyBank, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
+import { Archive, Check, Palette, RotateCcw, Smartphone, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, BookOpen, Info, Lock as LockIcon, Repeat, SquareArrowOutUpRight, Minus, Moon, PiggyBank, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
 import * as Tally from '../../modules/tally-capture/src';
+import type { Account } from '../../modules/tally-capture/src';
+import * as LocalAuth from 'expo-local-authentication';
+import { authenticate } from './Lock';
+import { AccountRow } from '../components/AccountRow';
+import { TagGrid } from '../components/TagGrid';
 import { CategoryForm } from '../components/CategoryForm';
 import { DragList } from '../components/DragList';
-import { ICONS, useConfig, type Cat, type Review, type Section } from '../config';
+import { ICONS, tagIn, useConfig, type Cat, type Review, type Section } from '../config';
 import { APP_VERSION, GITHUB_URL } from '../about';
 import { useStyles, useTheme, type Theme, type ThemePref } from '../theme';
 
-type Page = 'about' | 'guide' | 'home' | 'nightly' | 'cats' | 'sections' | 'groups' | 'budgets' | 'theme' | 'apps';
+type Page = 'recurring' | 'about' | 'guide' | 'home' | 'nightly' | 'cats' | 'sections' | 'groups' | 'budgets' | 'theme' | 'apps';
 type Props = {
   onClose: () => void; onAccounts: () => void; onReview: (r: Review) => void; onPreview: () => void;
-  onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>;
+  accounts: Account[]; onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>;
 };
 
 export const fmtTime = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 
 /** Everything configurable lives here. */
-export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, onIntro, onInsights, onRestore }: Props) {
+export function Settings({ accounts, onClose, onAccounts, onReview, onPreview, onExport, onIntro, onInsights, onRestore }: Props) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config, setConfig } = useConfig();
@@ -32,8 +37,8 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
     try { const m = await onRestore(); setMsg(m || 'Restore cancelled'); } catch (e: any) { setMsg(`Restore failed: ${e?.message ?? 'unknown error'}`); }
   };
   const r = config.review;
-  const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups', budgets: 'Monthly budgets', guide: 'Setup guide', about: 'About', theme: 'Theme', apps: 'Payment apps' }[page];
-  const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.', budgets: '', guide: '', about: '', theme: '', apps: 'Found the way web checkouts do it: every app on this phone that can handle a UPI payment. Tally watches their notifications.' }[page];
+  const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups', budgets: 'Monthly budgets', recurring: 'Recurring payments', guide: 'Setup guide', about: 'About', theme: 'Theme', apps: 'Payment apps' }[page];
+  const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.', budgets: '', recurring: 'These post themselves on their day each month, the next time you open Tally.', guide: '', about: '', theme: '', apps: 'Found the way web checkouts do it: every app on this phone that can handle a UPI payment. Tally watches their notifications.' }[page];
   return (
     <View style={s.wrap}>
       <View style={s.top}>
@@ -57,6 +62,7 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
           <Label>MONEY</Label>
           <Group>
             <Row icon={Wallet} c="#60a5fa" label="Accounts and balances" onPress={onAccounts} />
+            <Row icon={Repeat} c="" label="Recurring payments" value={`${config.recurring.length || 'None'}`} onPress={() => setPage('recurring')} />
             <Row icon={PiggyBank} c="#34d399" label="Monthly budgets" value={`${Object.values(config.budgets).filter(v => v > 0).length || 'None'}`} onPress={() => setPage('budgets')} />
             <Row icon={BarChart3} c="#fb923c" label="Insights" onPress={onInsights} />
             <Row icon={Smartphone} c="#818cf8" label="Payment apps" onPress={() => setPage('apps')} last />
@@ -68,6 +74,20 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
             <Row icon={RotateCcw} c="#f472b6" label={sure ? 'Tap again to replace everything' : 'Restore from backup'} onPress={restoreTap} last />
           </Group>
           {!!msg && <Text style={[s.note, { marginTop: 8 }, /failed/.test(msg) && { color: t.danger }]}>{msg}</Text>}
+          <Label>PRIVACY</Label>
+          <Group>
+            <View style={s.row}>
+              <View style={s.tile}><LockIcon size={18} color={t.mid} strokeWidth={2} /></View>
+              <View style={{ flex: 1 }}><Text style={s.rowLabel}>App lock</Text><Text style={s.sub}>Fingerprint, face or phone PIN to open Tally</Text></View>
+              <Switch value={config.lock} onValueChange={async on => {
+                if (on) {
+                  if ((await LocalAuth.getEnrolledLevelAsync().catch(() => 0)) === 0) { setMsg('Set a screen lock on this phone first'); return; }
+                  if (!(await authenticate('Turn on app lock'))) return;
+                }
+                setConfig({ ...config, lock: on });
+              }} trackColor={{ false: t.fill2, true: t.accent }} thumbColor="#fff" />
+            </View>
+          </Group>
           <Label>APPEARANCE</Label>
           <Group>
             <Row icon={Palette} c="#f59e0b" label="Theme" value={config.theme === 'auto' ? 'Auto' : config.theme === 'dark' ? 'Dark' : 'Light'} onPress={() => setPage('theme')} last />
@@ -93,6 +113,7 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
       {page === 'groups' && <Groups />}
       {page === 'budgets' && <Budgets />}
       {page === 'guide' && <Guide />}
+      {page === 'recurring' && <Recurring accounts={accounts} />}
       {page === 'about' && <About />}
     </View>
   );
@@ -144,6 +165,50 @@ const GUIDE: { title: string; body: string; action?: 'access' | 'info' }[] = [
   { title: 'Bank SMS alerts', body: 'Tally never reads your SMS. If your bank texts you, the message still reaches Tally as a notification from your messaging app, as long as that app is allowed to show notifications. The same payment from an app and an SMS is merged into one.' },
   { title: 'Home-screen widget', body: 'Long-press the home screen, choose Widgets, and add Tally to see today\'s spend and how many payments still need a tag.' },
 ];
+
+function Recurring({ accounts }: { accounts: Account[] }) {
+  const s = useStyles(mk); const t = useTheme();
+  const { config, setConfig } = useConfig();
+  const [name, setName] = useState(''); const [amount, setAmount] = useState(''); const [day, setDay] = useState('1');
+  const [tag, setTag] = useState<string | null>(null); const [acct, setAcct] = useState<string | null>(accounts[0]?.id ?? null);
+  const amt = Number(amount); const d = Math.min(28, Math.max(1, Math.round(Number(day)) || 1));
+  const ok = name.trim() && amt > 0 && tag && acct;
+  const add = () => {
+    if (!ok) return;
+    setConfig({ ...config, recurring: [...config.recurring, { id: String(Date.now()), name: name.trim(), amount: amt, tag: tag!, account: acct, day: d, last: '' }] });
+    setName(''); setAmount(''); setTag(null);
+  };
+  const input = { height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: t.fill, color: t.text, fontSize: 15, fontWeight: '600' as const };
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      {config.recurring.length > 0 && (
+        <Group>
+          {config.recurring.map((r, i) => (
+            <View key={r.id} style={[s.row, i < config.recurring.length - 1 && s.rowLine]}>
+              <View style={{ flex: 1 }}><Text style={s.rowLabel}>{r.name}</Text><Text style={s.sub}>₹{r.amount} · day {r.day} · {tagIn(config, r.tag)?.label ?? r.tag}</Text></View>
+              <Pressable hitSlop={10} onPress={() => setConfig({ ...config, recurring: config.recurring.filter(x => x.id !== r.id) })} accessibilityLabel={`Delete ${r.name}`}><X size={18} color={t.dim} /></Pressable>
+            </View>
+          ))}
+        </Group>
+      )}
+      <Label>NEW</Label>
+      <Group>
+        <View style={{ padding: 14, gap: 10 }}>
+          <TextInput value={name} onChangeText={setName} placeholder="Name (e.g. Rent, Home loan EMI)" placeholderTextColor={t.faint} maxLength={30} style={input} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TextInput value={amount} onChangeText={v => setAmount(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="Amount ₹" placeholderTextColor={t.faint} style={[input, { flex: 1 }]} />
+            <TextInput value={day} onChangeText={v => setDay(v.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="Day" placeholderTextColor={t.faint} maxLength={2} style={[input, { width: 80 }]} accessibilityLabel="Day of month" />
+          </View>
+          <AccountRow accounts={accounts} value={acct} onChange={setAcct} />
+          <TagGrid compact maxHeight={220} selected={tag ?? undefined} onPick={setTag} />
+          <Pressable onPress={add} disabled={!ok} style={{ height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: ok ? t.accent : t.fill }}>
+            <Text style={{ color: ok ? t.onAccent : t.faint, fontWeight: '800', fontSize: 15 }}>Add recurring payment</Text>
+          </Pressable>
+        </View>
+      </Group>
+    </ScrollView>
+  );
+}
 
 function Guide() {
   const s = useStyles(mk); const t = useTheme();

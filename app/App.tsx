@@ -18,6 +18,8 @@ import { Settings } from './src/screens/Settings';
 import { ConfigCtx, parseConfig, type Cat, type Config, type Review } from './src/config';
 import { Intro } from './src/screens/Intro';
 import { Insights } from './src/screens/Insights';
+import { Lock } from './src/screens/Lock';
+import { dueRecurring, monthKey } from './src/recurring';
 import { monthSpend } from './src/budgets';
 import { rupees } from './src/format';
 import { ThemeProvider, useTheme } from './src/theme';
@@ -46,6 +48,8 @@ function Root() {
   const [editing, setEditing] = useState<Txn | null>(null);
   const [config, setConfig] = useState<Config>(() => parseConfig(Tally.loadConfig()));
   const updateConfig = (c: Config) => { setConfig(c); Tally.saveConfig(JSON.stringify(c)); };
+  const [unlocked, setUnlocked] = useState(false);
+  const leftAt = React.useRef(0);
   const [settings, setSettings] = useState(false);
   const [insights, setInsights] = useState(false);
   const [intro, setIntro] = useState(false);
@@ -63,7 +67,10 @@ function Root() {
   useEffect(() => {
     reload();
     const sub = Tally.onChanged(() => setTxns(Tally.listTxns()));
-    const app = AppState.addEventListener('change', st => { if (st === 'active') { setNow(new Date()); reload(); } });
+    const app = AppState.addEventListener('change', st => {
+      if (st === 'background') leftAt.current = Date.now();
+      if (st === 'active') { setNow(new Date()); reload(); if (leftAt.current && Date.now() - leftAt.current > 30000) setUnlocked(false); }
+    });
     return () => { sub.remove(); app.remove(); };
   }, [reload]);
 
@@ -93,6 +100,15 @@ function Root() {
   const today = useMemo(() => txns.filter(t => t.tag && dayKey(new Date(t.ts)) === dayKey(now)).sort((a, b) => b.ts - a.ts), [txns, now]);
   const wall = setupDone && (queue.length > 0 || nightlyDue);
 
+  // Rent, EMIs and other fixed payments post themselves once their day arrives (when the app opens).
+  const dayStr = now.toDateString();
+  useEffect(() => {
+    const due = dueRecurring(config.recurring, now);
+    if (!due.length) return;
+    due.forEach(r => Tally.addManual(r.amount, r.tag, r.account, r.amount, { note: 'Recurring' }, r.name));
+    updateConfig({ ...config, recurring: config.recurring.map(r => (due.includes(r) ? { ...r, last: monthKey(now) } : r)) });
+    setTxns(Tally.listTxns());
+  }, [dayStr, config.recurring]);
   useEffect(() => { Tally.scheduleReview(rv.on, rv.hour, rv.minute, rv.takeover); }, [rv.on, rv.hour, rv.minute, rv.takeover]);
   useEffect(() => { Tally.lockScreen(nightlyDue && setupDone); }, [nightlyDue, setupDone]);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
@@ -150,7 +166,9 @@ function Root() {
     <ConfigCtx.Provider value={ctx}>
     <Shell>
       <View style={s.fill}>
-        {firstRun || intro ? (
+        {config.lock && !unlocked && !firstRun ? (
+          <Lock onUnlock={() => setUnlocked(true)} />
+        ) : firstRun || intro ? (
           <Intro onDone={endIntro} firstRun={firstRun} act={{
             get: async () => ({ access: Tally.hasAccess(), alerts: await canPostCheck(), overlay: Tally.canOverlay(), full: Tally.canFullScreen() }),
             access: Tally.openAccessSettings, alerts: askAlerts, overlay: Tally.openOverlaySettings, full: Tally.openFullScreenSettings, appInfo: Tally.openAppInfo,
@@ -166,7 +184,7 @@ function Root() {
         ) : insights ? (
           <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={() => setInsights(false)} />
         ) : settings ? (
-          <Settings onRestore={restore} onIntro={() => setIntro(true)} onInsights={() => { setSettings(false); setInsights(true); }} onClose={() => setSettings(false)} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => { setSettings(false); setPreview(true); }} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
+          <Settings accounts={accounts} onRestore={restore} onIntro={() => setIntro(true)} onInsights={() => { setSettings(false); setInsights(true); }} onClose={() => setSettings(false)} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => { setSettings(false); setPreview(true); }} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
         ) : (
           <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => setAdding(true)} onAccounts={() => setEditingAccounts(true)} onSettings={() => setSettings(true)} onInsights={() => setInsights(true)} />
         )}

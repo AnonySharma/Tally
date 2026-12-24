@@ -12,7 +12,8 @@ export type Cat = { id: string; label: string; icon: string; color: string };
 export type Hint = { contains: string; tag: string };
 export type Section = { id: string; name: string; tags: string[] };
 export type Review = { on: boolean; hour: number; minute: number; takeover: boolean; doneDay: string };
-export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean; /** Monthly limit per category id, in rupees. */ budgets: Record<string, number> };
+export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean; /** Monthly limit per category id, in rupees. */ budgets: Record<string, number>; /** Ask for fingerprint / PIN when opening the app. */ lock: boolean; /** Fixed monthly payments (rent, EMI) added automatically. */ recurring: Recurring[] };
+export type Recurring = { id: string; name: string; amount: number; tag: string; account: string | null; /** Day of month, 1-28. */ day: number; /** 'YYYY-MM' it last posted. */ last: string };
 
 /** Icon keys are what the NotebookLM prompt is allowed to return. */
 export const ICONS: Record<string, LucideIcon> = {
@@ -474,7 +475,7 @@ export const DEFAULT_SECTIONS: Section[] = [
  }
 ];
 export const DEFAULT_REVIEW: Review = { on: false, hour: 22, minute: 30, takeover: true, doneDay: '' };
-export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {} };
+export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {}, lock: false, recurring: [] };
 
 export function parseConfig(json: string): Config {
   let c: Partial<Config> = {};
@@ -489,6 +490,7 @@ export function parseConfig(json: string): Config {
     // Anyone with saved data from before the intro existed has already learned the app.
     introSeen: c.introSeen ?? !fresh,
     budgets: c.budgets && typeof c.budgets === 'object' ? c.budgets : {},
+    lock: c.lock === true, recurring: Array.isArray(c.recurring) ? c.recurring : [],
   };
 }
 

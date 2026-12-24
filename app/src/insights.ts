@@ -50,3 +50,28 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
   const biggest = inRange.reduce<Txn | null>((m, t) => (!m || share(t) > share(m) ? t : m), null);
   return { count: inRange.length, spent, gross, owed: groups.reduce((n, g) => n + g.owed, 0), prev, days, perDay: spent / days, bars, cats, merchants, byAccount, groups, biggest };
 }
+
+
+export type Sub = { merchant: string; amount: number; every: 'week' | 'month'; last: number; next: number; perMonth: number };
+
+/** Payments to the same place at a steady amount and a steady rhythm (weekly or monthly), at least three times. */
+export function subscriptions(txns: Txn[]): Sub[] {
+  const key = (m: string) => m.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const by = new Map<string, Txn[]>();
+  txns.forEach(t => { if (!t.tag || !t.merchant || t.merchant === 'Cash / manual') return; const k = key(t.merchant); if (k) by.set(k, [...(by.get(k) ?? []), t]); });
+  const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  const out: Sub[] = [];
+  by.forEach(rows => {
+    if (rows.length < 3) return;
+    rows.sort((a, b) => a.ts - b.ts);
+    const amts = rows.map(r => r.amount); const m = med(amts);
+    if (amts.some(a => Math.abs(a - m) > m * 0.15)) return;
+    const gaps = rows.slice(1).map((r, i) => (r.ts - rows[i].ts) / DAY);
+    const g = med(gaps);
+    const every = g >= 6 && g <= 8 ? 'week' : g >= 26 && g <= 35 ? 'month' : null;
+    if (!every || gaps.some(x => Math.abs(x - g) > g * 0.3)) return;
+    const last = rows[rows.length - 1];
+    out.push({ merchant: last.merchant, amount: last.amount, every, last: last.ts, next: last.ts + g * DAY, perMonth: every === 'week' ? last.amount * 4.33 : last.amount });
+  });
+  return out.sort((a, b) => b.perMonth - a.perMonth);
+}

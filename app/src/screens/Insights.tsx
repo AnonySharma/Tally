@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { ICONS, tagIn, useConfig } from '../config';
-import { compute, type Period } from '../insights';
+import { compute, subscriptions, type Period } from '../insights';
 import { rupees } from '../format';
 import { Badge } from '../components/AccountsEditor';
 import { useStyles, useTheme, type Theme } from '../theme';
@@ -19,6 +19,7 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
   const { config } = useConfig();
   const [period, setPeriod] = useState<Period>('month');
   const [moves, setMoves] = useState(false);
+  const subs = useMemo(() => subscriptions(txns), [txns]);
   const d = useMemo(() => compute(txns, accounts, config, period, moves), [txns, accounts, config, period, moves]);
   const maxBar = Math.max(1, ...d.bars.map(b => b.v));
   const maxCat = Math.max(1, d.cats[0]?.v ?? 1);
@@ -134,6 +135,18 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
                     <Text style={s.rank}>{i + 1}</Text>
                     <View style={{ flex: 1 }}><Text style={s.catName} numberOfLines={1}>{String(m.key)}</Text><Text style={s.catMeta}>{m.n} time{m.n > 1 ? 's' : ''}</Text></View>
                     <Text style={s.catVal}>{rupees(m.v)}</Text>
+                  </View>
+                ))}
+              </Animated.View>
+            )}
+            {subs.length > 0 && (
+              <Animated.View entering={row(6)} style={s.card}>
+                <Text style={s.cardTitle}>Repeating charges</Text>
+                <Text style={s.cardSub}>About {rupees(subs.reduce((n, x) => n + x.perMonth, 0))} a month, based on your history</Text>
+                {subs.map(x => (
+                  <View key={x.merchant} style={s.gRow}>
+                    <View style={{ flex: 1 }}><Text style={s.catName} numberOfLines={1}>{x.merchant}</Text><Text style={s.catMeta}>{rupees(x.amount)} every {x.every} · next around {new Date(x.next).getDate()}/{new Date(x.next).getMonth() + 1}</Text></View>
+                    <Text style={s.catVal}>{rupees(x.perMonth)}</Text>
                   </View>
                 ))}
               </Animated.View>
