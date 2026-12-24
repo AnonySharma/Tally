@@ -7,7 +7,8 @@ import Animated, { FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTi
 import { Check, Eye, EyeOff, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { balanceOf, cycleSpend, isCard, liquid, safePerDay } from '../accounts';
+import { LinearGradient } from 'expo-linear-gradient';
+import { balanceOf, bankStyle, cycleSpend, isCard, liquid, safePerDay } from '../accounts';
 import { useConfig } from '../config';
 import { rupees } from '../format';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
@@ -53,7 +54,7 @@ export function useKeyboardReveal(scrollTo: (y: number) => void) {
 const MASK = '₹ ••••••';
 
 /** An eye that blinks shut and open: the lid closes while one icon fades into the other. */
-function EyeToggle({ shown, onPress, label }: { shown: boolean; onPress: () => void; label: string }) {
+function EyeToggle({ shown, onPress, label, tint }: { shown: boolean; onPress: () => void; label: string; tint?: { on: string; off: string } }) {
   const s = useStyles(mk);
   const t = useTheme();
   const v = useSharedValue(shown ? 1 : 0);
@@ -62,10 +63,10 @@ function EyeToggle({ shown, onPress, label }: { shown: boolean; onPress: () => v
   const open = useAnimatedStyle(() => ({ opacity: interpolate(v.value, [0, 0.5, 1], [0, 0, 1]) }));
   const shut = useAnimatedStyle(() => ({ opacity: interpolate(v.value, [0, 0.5, 1], [1, 0, 0]) }));
   return (
-    <Pressable onPress={onPress} style={s.ibtn} hitSlop={4} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: shown }}>
+    <Pressable onPress={onPress} style={[s.ibtn, tint && { borderColor: 'rgba(255,255,255,0.35)' }]} hitSlop={4} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: shown }}>
       <Animated.View style={[s.eye, lid]}>
-        <Animated.View style={[s.eyeIcon, shut]}><EyeOff size={18} color={t.mid} /></Animated.View>
-        <Animated.View style={[s.eyeIcon, open]}><Eye size={18} color={t.text} /></Animated.View>
+        <Animated.View style={[s.eyeIcon, shut]}><EyeOff size={18} color={tint?.off ?? t.mid} /></Animated.View>
+        <Animated.View style={[s.eyeIcon, open]}><Eye size={18} color={tint?.on ?? t.text} /></Animated.View>
       </Animated.View>
     </Pressable>
   );
@@ -120,20 +121,53 @@ export function BalanceCards({ accounts, txns, onUpdate, showTotal = true, onEdi
           <Figure shown={all} text={rupees(safe.perDay)} style={s.totalAmt} />
         </View>
       )}
-      <View>
-        {accounts.map((a, i) => <Card key={a.id} a={a} bal={isCard(a) ? cycleSpend(a, txns, Date.now()) : balanceOf(a, txns)} shown={shownOf(a.id)} onEye={() => toggleOne(a.id)} onUpdate={onUpdate} onEditStart={onEditStart} />)}
-      </View>
+      <Stack accounts={accounts} txns={txns} shownOf={shownOf} onEye={toggleOne} onUpdate={onUpdate} onEditStart={onEditStart} />
     </View>
   );
 }
 
-function Card({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate']; onEditStart?: Props['onEditStart'] }) {
+/** `hex` mixed towards black by `k` (0 to 1). */
+const shade = (hex: string, k: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v: number) => Math.round(v * (1 - k)).toString(16).padStart(2, '0');
+  return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`;
+};
+const faces = (name: string, kind: Account['kind']) => { const c = bankStyle(name, kind).color; return [shade(c, 0.12), shade(c, 0.55)] as const; };
+const PEEK = 30;
+
+/** Every account as a card in a stack: the chosen one in front, the rest peeking out above it. Tap one behind to bring it forward. */
+function Stack({ accounts, txns, shownOf, onEye, onUpdate, onEditStart }: { accounts: Account[]; txns: Txn[]; shownOf: (id: string) => boolean; onEye: (id: string) => void; onUpdate: Props['onUpdate']; onEditStart?: Props['onEditStart'] }) {
+  const s = useStyles(mk);
+  const [front, setFront] = useState(accounts[0]?.id);
+  const f = accounts.find(a => a.id === front) ?? accounts[0];
+  if (!f) return null;
+  const behind = accounts.filter(a => a.id !== f.id);
+  const now = Date.now();
+  return (
+    <View style={s.stack}>
+      {behind.map((a, i) => {
+        const [c1, c2] = faces(a.name, a.kind);
+        const inset = (behind.length - i) * 7;
+        return (
+          <Pressable key={a.id} onPress={() => { Haptics.selectionAsync().catch(() => {}); setFront(a.id); }} accessibilityRole="button" accessibilityLabel={`Show ${a.name}`}
+            style={[s.strip, { marginHorizontal: inset, zIndex: i }]}>
+            <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <Text style={s.stripName} numberOfLines={1}>{a.name}</Text>
+          </Pressable>
+        );
+      })}
+      <Face key={f.id} a={f} bal={isCard(f) ? cycleSpend(f, txns, now) : balanceOf(f, txns)} shown={shownOf(f.id)} onEye={() => onEye(f.id)} onUpdate={onUpdate} onEditStart={onEditStart} />
+    </View>
+  );
+}
+
+function Face({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate']; onEditStart?: Props['onEditStart'] }) {
   const s = useStyles(mk);
   const row = useRef<ViewRef>(null);
-  const t = useTheme();
   const card = isCard(a);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
+  const [c1, c2] = faces(a.name, a.kind);
   // A hidden balance stays hidden while it is being corrected: the box starts empty rather than leaking the figure.
   const open = () => { setText(shown ? String(Math.round(bal * 100) / 100) : ''); setEditing(true); if (row.current) onEditStart?.(row.current); };
   const save = () => {
@@ -142,47 +176,50 @@ function Card({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal
     setEditing(false);
   };
   return (
-    <Animated.View entering={FadeIn.duration(180)}>
-      <View ref={row} collapsable={false} style={[s.card, card && !!(a.cap || a.goal) && shown && { borderBottomWidth: 0 }]}>
-        <Badge name={a.name} kind={a.kind} size={36} />
-        <View style={{ flex: 1 }}>
-          <Text style={s.name} numberOfLines={1}>{a.name}</Text>
-          <Text style={s.kind}>{a.kind === 'cash' ? 'Cash in hand' : card ? 'Credit card · this cycle' : 'Bank account'}</Text>
+    <Animated.View entering={FadeIn.duration(180)} style={{ zIndex: 99 }}>
+      <View ref={row} collapsable={false} style={s.face}>
+        <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <View style={s.faceTop}>
+          <Text style={s.faceKind}>{a.kind === 'cash' ? 'CASH' : card ? 'CREDIT · THIS CYCLE' : 'BANK'}</Text>
+          {!editing && !card && <EyeToggle shown={shown} onPress={onEye} label={shown ? `Hide ${a.name} balance` : `Show ${a.name} balance`} tint={{ on: '#fff', off: 'rgba(255,255,255,0.75)' }} />}
+          {!editing && card && <EyeToggle shown={shown} onPress={onEye} label={shown ? `Hide ${a.name} spend` : `Show ${a.name} spend`} tint={{ on: '#fff', off: 'rgba(255,255,255,0.75)' }} />}
         </View>
         {editing ? (
           <View style={s.editRow}>
-            <Text style={s.rs}>₹</Text>
-            <TextInput value={text} onChangeText={setText} autoFocus keyboardType="decimal-pad" selectTextOnFocus onSubmitEditing={save} placeholder="New balance" placeholderTextColor={t.faint} style={s.input} accessibilityLabel={`${a.name} balance`} />
-            <Pressable onPress={save} style={[s.ibtn, { backgroundColor: t.accent }]} accessibilityLabel="Save balance"><Check size={18} color={t.onAccent} strokeWidth={3} /></Pressable>
-            <Pressable onPress={() => setEditing(false)} style={s.ibtn} accessibilityLabel="Cancel"><X size={18} color={t.dim} /></Pressable>
+            <Text style={s.faceRs}>₹</Text>
+            <TextInput value={text} onChangeText={setText} autoFocus keyboardType="decimal-pad" selectTextOnFocus onSubmitEditing={save} placeholder="New balance" placeholderTextColor="rgba(255,255,255,0.6)" style={s.faceInput} accessibilityLabel={`${a.name} balance`} />
+            <Pressable onPress={save} style={[s.ibtn, { backgroundColor: '#fff' }]} accessibilityLabel="Save balance"><Check size={18} color="#111" strokeWidth={3} /></Pressable>
+            <Pressable onPress={() => setEditing(false)} style={s.ibtn} accessibilityLabel="Cancel"><X size={18} color="#fff" /></Pressable>
           </View>
         ) : (
-          <>
-            <Pressable onPress={card ? undefined : open} disabled={card} style={s.balTap} accessibilityRole={card ? 'text' : 'button'} accessibilityLabel={card ? (shown ? `${a.name} spent ${rupees(bal)} this cycle` : `${a.name} spend hidden`) : shown ? `${a.name} balance ${rupees(bal)}. Tap to change` : `${a.name} balance hidden. Tap to change`}>
-              <Figure shown={shown} text={rupees(bal)} style={[s.bal, shown && bal < 0 && { color: t.danger }]} numberOfLines={1} adjustsFontSizeToFit />
-            </Pressable>
-            <EyeToggle shown={shown} onPress={onEye} label={shown ? `Hide ${a.name} balance` : `Show ${a.name} balance`} />
-          </>
+          <Pressable onPress={card ? undefined : open} disabled={card} style={s.faceBal} accessibilityRole={card ? 'text' : 'button'}
+            accessibilityLabel={card ? (shown ? `${a.name} spent ${rupees(bal)} this cycle` : `${a.name} spend hidden`) : shown ? `${a.name} balance ${rupees(bal)}. Tap to change` : `${a.name} balance hidden. Tap to change`}>
+            <Figure shown={shown} text={rupees(bal)} style={[s.faceAmt, shown && !card && bal < 0 && { color: '#ffb4a8' }]} numberOfLines={1} adjustsFontSizeToFit />
+          </Pressable>
         )}
-      </View>
-      {card && shown && !!(a.cap || a.goal) && (
-        <View style={s.bars}>
-          {!!a.cap && <Meter label="Card limit" value={bal} of={a.cap} color={bal >= a.cap ? t.danger : t.accent} />}
-          {!!a.goal && <Meter label="Goal" value={bal} of={a.goal} color={bal >= a.goal ? t.ok : t.accent} />}
+        {card && shown && !!(a.cap || a.goal) && (
+          <View style={{ marginBottom: 6 }}>
+            {!!a.cap && <Meter label="Card limit" value={bal} of={a.cap} over={bal >= a.cap} />}
+            {!!a.goal && <Meter label="Goal" value={bal} of={a.goal} />}
+          </View>
+        )}
+        <View style={s.faceBottom}>
+          <Text style={s.faceName} numberOfLines={1}>{a.name}</Text>
+          <Text style={s.faceMono}>{bankStyle(a.name, a.kind).mono}</Text>
         </View>
-      )}
+      </View>
     </Animated.View>
   );
 }
 
-/** A thin progress bar with "₹spent of ₹target" beneath. */
-function Meter({ label, value, of, color }: { label: string; value: number; of: number; color: string }) {
+/** A thin progress bar with "₹spent of ₹target" beneath, drawn on a card face. */
+function Meter({ label, value, of, over }: { label: string; value: number; of: number; over?: boolean }) {
   const s = useStyles(mk);
   const pct = Math.min(1, value / of);
   return (
     <View style={{ marginTop: 6 }} accessible accessibilityLabel={`${label}: ${rupees(value)} of ${rupees(of)}`}>
-      <View style={s.track}><View style={[s.fill, { width: `${Math.round(pct * 100)}%`, backgroundColor: color }]} /></View>
-      <Text style={s.meterText}>{label} · {rupees(value)} of {rupees(of)}{value >= of ? (label === 'Goal' ? ' · reached' : ' · over') : ` · ${rupees(of - value)} left`}</Text>
+      <View style={s.track}><View style={[s.fill, { width: `${Math.round(pct * 100)}%`, backgroundColor: over ? '#ffb4a8' : '#fff' }]} /></View>
+      <Text style={s.meterText}>{label} · {rupees(value)} of {rupees(of)}{value >= of ? (label === 'Goal' ? ' · reached' : ' · over') : ''}</Text>
     </View>
   );
 }
@@ -190,25 +227,30 @@ function Meter({ label, value, of, color }: { label: string; value: number; of: 
 const mk = (t: Theme) => StyleSheet.create({
   safe: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.line2 },
   safeSub: { color: t.dim, fontSize: 11.5, marginTop: 3 },
-  bars: { paddingBottom: 10, paddingLeft: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
-  track: { height: 5, borderRadius: 3, backgroundColor: t.fill, overflow: 'hidden' },
+  stack: { marginTop: 10, marginBottom: 6 },
+  strip: { height: PEEK + 16, marginBottom: -16, borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden', paddingHorizontal: 16, paddingTop: 7, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)' },
+  stripName: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700', letterSpacing: 0.6 },
+  face: { borderRadius: 16, overflow: 'hidden', paddingHorizontal: 18, paddingTop: 10, paddingBottom: 14, minHeight: 148, justifyContent: 'space-between', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.25)' },
+  faceTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  faceKind: { color: 'rgba(255,255,255,0.75)', fontFamily: mono, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
+  faceBal: { minHeight: 48, justifyContent: 'center' },
+  faceAmt: { color: '#fff', fontSize: 30, fontFamily: mono, fontWeight: '700', letterSpacing: -1 },
+  faceRs: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  faceInput: { flex: 1, height: 44, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.18)', color: '#fff', paddingHorizontal: 10, fontSize: 18, fontWeight: '700', fontFamily: mono },
+  faceBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  faceName: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '700' },
+  faceMono: { color: 'rgba(255,255,255,0.75)', fontFamily: mono, fontSize: 14, fontWeight: '700', letterSpacing: 1 },
+  track: { height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' },
   fill: { height: 5, borderRadius: 3 },
-  meterText: { color: t.dim, fontSize: 11.5, fontFamily: mono, marginTop: 3 },
+  meterText: { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, fontFamily: mono, marginTop: 3 },
   total: { borderBottomWidth: 1, borderBottomColor: t.line2, paddingBottom: 8 },
   totalLabel: { color: t.accent, fontSize: 11.5, fontFamily: mono, fontWeight: '700', letterSpacing: 2 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
   totalRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   totalSub: { color: t.dim, fontSize: 12, fontFamily: mono },
   totalAmt: { color: t.text, fontSize: 24, fontFamily: mono, fontWeight: '700', letterSpacing: -1 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 2, minHeight: 64, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
-  name: { color: t.text, fontSize: 15, fontWeight: '700' },
-  kind: { color: t.dim, fontSize: 11.5, fontFamily: mono, marginTop: 1 },
-  balTap: { minHeight: 44, minWidth: 64, maxWidth: 140, justifyContent: 'center', alignItems: 'flex-end' },
-  bal: { color: t.text, fontSize: 17, fontFamily: mono, fontWeight: '700', letterSpacing: -0.5 },
   ibtn: { width: 44, height: 44, borderRadius: 6, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
   eye: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   eyeIcon: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rs: { color: t.dim, fontSize: 18, fontWeight: '800' },
-  input: { minWidth: 70, maxWidth: 110, height: 44, borderRadius: 6, backgroundColor: t.fill, color: t.text, paddingHorizontal: 10, fontSize: 16, fontWeight: '700', fontFamily: mono },
 });
