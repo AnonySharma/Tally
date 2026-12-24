@@ -24,6 +24,9 @@ The phone must be awake and unlocked for adb installs and screenshots.
 - Do not read SMS. Bank SMS reach the app only as notifications from the messaging app.
 - Do not add features the user did not ask for. The product is "tag every payment".
 - Money maths lives in `accounts.ts` (`mine`, `debit`, `balanceOf`) and `insights.ts`. Reuse them, do not recompute `share ?? amount` ad hoc.
+- Look: the "bill" theme. The desk is the app background and paper slips lie on it (`Slip` in `src/ui.tsx`, which switches children to paper colours via `onPaper`). Content inside a `Slip` needs paper styles: a child component calling `useStyles(mk)`, or `useStyles((t) => mk(onPaper(t)))`. Import `Text`/`TextInput` from `src/ui`, not `react-native`: they map to bundled IBM Plex (`android/app/src/main/assets/fonts`, OFL).
+- Navigation: `App.tsx` keeps a layer stack (settings, insights, preview, intro) over home; one BackHandler pops it. Settings sub-pages handle Back through `backRef`.
+- Sections are the chips above the category grid; each has its own generated "Other" category. Split groups (`config.groups`) are for group bills. Budgets exist per category and per section.
 - Styling: use `useStyles(mk)` with theme tokens, never hard-coded colours (category colours are data). Motion is short fades, no springs or bounce. Figures use the `mono` font.
 - Parser changes need a case in `ParserTest.kt`.
 - Prefer `rg`, `fd`, `jq` over grep, find, cat for searching.

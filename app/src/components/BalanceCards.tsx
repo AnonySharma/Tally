@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../ui';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Check, Pencil, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -30,7 +31,7 @@ export function BalanceCards({ accounts, txns, onUpdate, showTotal = true }: Pro
 function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onUpdate: Props['onUpdate'] }) {
   const s = useStyles(mk);
   const t = useTheme();
-    const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const open = () => { setText(String(Math.round(bal * 100) / 100)); setEditing(true); };
   const save = () => {
@@ -50,13 +51,13 @@ function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onU
           <View style={s.editRow}>
             <Text style={s.rs}>₹</Text>
             <TextInput value={text} onChangeText={setText} autoFocus keyboardType="decimal-pad" selectTextOnFocus onSubmitEditing={save} style={s.input} accessibilityLabel={`${a.name} balance`} />
-            <Pressable onPress={save} hitSlop={8} style={[s.ibtn, { backgroundColor: t.accent }]} accessibilityLabel="Save balance"><Check size={18} color={t.onAccent} strokeWidth={3} /></Pressable>
-            <Pressable onPress={() => setEditing(false)} hitSlop={8} style={s.ibtn} accessibilityLabel="Cancel"><X size={18} color={t.dim} /></Pressable>
+            <Pressable onPress={save} style={[s.ibtn, { backgroundColor: t.accent }]} accessibilityLabel="Save balance"><Check size={18} color={t.onAccent} strokeWidth={3} /></Pressable>
+            <Pressable onPress={() => setEditing(false)} style={s.ibtn} accessibilityLabel="Cancel"><X size={18} color={t.dim} /></Pressable>
           </View>
         ) : (
           <>
             <Text style={[s.bal, bal < 0 && { color: t.danger }]} numberOfLines={1} adjustsFontSizeToFit>{rupees(bal)}</Text>
-            <Pressable onPress={open} hitSlop={8} style={s.ibtn} accessibilityLabel={`Update ${a.name} balance`}><Pencil size={16} color={t.mid} /></Pressable>
+            <Pressable onPress={open} style={s.ibtn} accessibilityRole="button" accessibilityLabel={`Update ${a.name} balance`}><Pencil size={16} color={t.mid} /></Pressable>
           </>
         )}
       </View>
@@ -70,12 +71,12 @@ const mk = (t: Theme) => StyleSheet.create({
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 6 },
   totalSub: { color: t.dim, fontSize: 12, fontFamily: mono },
   totalAmt: { color: t.text, fontSize: 24, fontFamily: mono, fontWeight: '700', letterSpacing: -1 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 2, height: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 2, minHeight: 64, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
   name: { color: t.text, fontSize: 15, fontWeight: '700' },
   kind: { color: t.dim, fontSize: 11.5, fontFamily: mono, marginTop: 1 },
   bal: { color: t.text, fontSize: 17, fontFamily: mono, fontWeight: '700', letterSpacing: -0.5, maxWidth: 130 },
-  ibtn: { width: 32, height: 32, borderRadius: 6, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
+  ibtn: { width: 44, height: 44, borderRadius: 6, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rs: { color: t.dim, fontSize: 18, fontWeight: '800' },
-  input: { minWidth: 70, maxWidth: 110, height: 40, borderRadius: 6, backgroundColor: t.fill, color: t.text, paddingHorizontal: 10, fontSize: 16, fontWeight: '700', fontFamily: mono },
+  input: { minWidth: 70, maxWidth: 110, height: 44, borderRadius: 6, backgroundColor: t.fill, color: t.text, paddingHorizontal: 10, fontSize: 16, fontWeight: '700', fontFamily: mono },
 });

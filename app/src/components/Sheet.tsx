@@ -1,24 +1,28 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useStyles, useTheme, type Theme } from '../theme';
+import { PaperTheme, useStyles, type Theme } from '../theme';
+import { Edge } from '../ui';
 
-export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
+/** A bill that slides up from the bottom edge: paper, torn top edge, ink colours inside. `tall` fills most of the screen. */
+export function Sheet({ visible, onClose, children, tall }: { visible: boolean; onClose: () => void; children: React.ReactNode; tall?: boolean }) {
   const s = useStyles(mk);
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[s.sheet, { paddingBottom: 20 + insets.bottom }]}>
-        <View style={s.grabber} />
-        {children}
-      </View>
+      <Pressable style={s.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      <PaperTheme>
+        <View style={[s.wrap, tall ? { height: '92%' } : { maxHeight: '92%' }]}>
+          <Edge top />
+          <View style={[s.sheet, tall ? { flex: 1 } : { flexShrink: 1 }, { paddingBottom: 12 + insets.bottom }]}>{children}</View>
+        </View>
+      </PaperTheme>
     </Modal>
   );
 }
 
 const mk = (t: Theme) => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: t.scrim },
-  sheet: { backgroundColor: t.sheet, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingTop: 10 },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: t.line2, marginBottom: 14 },
+  wrap: { width: '100%' },
+  sheet: { backgroundColor: t.paper, paddingHorizontal: 18, paddingTop: 10 },
 });

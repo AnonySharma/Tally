@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Plus } from 'lucide-react-native';
@@ -10,7 +10,7 @@ import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { guessAccount } from '../accounts';
-import { Torn, receipt } from '../components/Torn';
+import { Barcode, Cap, IconBtn, Mark, Rule, Slip, Stamp, Text } from '../ui';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 
@@ -27,10 +27,11 @@ export function Gate({ queue, accounts, history, onDone, onAdd }: Props) {
   return (
     <View style={s.wrap}>
       <View style={s.top}>
-        <Text style={s.brand}>Tally</Text>
-        <View style={s.count}><Text style={s.countText}>{queue.length} to tag</Text></View>
+        <Mark size={26} color={th.text} />
+        <Text style={s.brand} accessibilityRole="header">TALLY</Text>
+        <View style={s.count} accessible accessibilityLabel={`${queue.length} payments to tag`}><Text style={s.countText}>{queue.length} TO TAG</Text></View>
         <View style={{ flex: 1 }} />
-        <Pressable onPress={onAdd} accessibilityLabel="Add a cash spend" style={s.add}><Plus size={22} color={th.text} strokeWidth={2.6} /></Pressable>
+        <IconBtn icon={Plus} label="Add a cash spend" onPress={onAdd} />
       </View>
       {/* key = fresh state (account guess, group off) for every payment */}
       <Classifier key={t.id} txn={t} accounts={accounts} history={history} onDone={onDone} />
@@ -38,8 +39,28 @@ export function Gate({ queue, accounts, history, onDone, onAdd }: Props) {
   );
 }
 
+/** The slip itself: reads ink-on-paper colours because it is rendered inside a Slip. */
+function Bill({ txn: t }: { txn: Txn }) {
+  const s = useStyles(mkBill);
+  const th = useTheme();
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Text style={s.kicker}>YOU PAID</Text>
+      <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>{rupees(t.amount)}</Text>
+      <Text style={s.merchant} numberOfLines={2}>{t.merchant}</Text>
+      <Text style={s.meta}>{t.app} · {ago(t.ts)}</Text>
+      <Rule style={{ alignSelf: 'stretch', marginVertical: 10 }} />
+      <View style={{ alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <View style={{ flex: 1 }}><Barcode seed={t.id} height={26} /></View>
+        <Stamp label="UNTAGGED" color={th.danger} tilt={-6} />
+      </View>
+    </View>
+  );
+}
+
 function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' | 'onAdd'> & { txn: Txn }) {
   const s = useStyles(mk);
+  const th = useTheme();
   const [account, setAccount] = useState<string | null>(() => guessAccount(t.app, history, accounts));
   const [group, setGroup] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
@@ -56,13 +77,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
     <>
       <View style={s.hero}>
         <Animated.View entering={FadeInRight.duration(220)} exiting={FadeOutLeft.duration(150)} style={{ alignSelf: 'stretch' }}>
-         <Torn style={s.card}>
-          <Text style={s.kicker}>YOU PAID</Text>
-          <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>{rupees(t.amount)}</Text>
-          <Text style={s.merchant} numberOfLines={2}>{t.merchant}</Text>
-          <Text style={s.meta}>{t.app} · {ago(t.ts)}</Text>
-         </Torn>
-          <View style={{ height: 6 }} />
+          <Slip><Bill txn={t} /></Slip>
           <NoteField value={note} onChange={setNote} />
         </Animated.View>
       </View>
@@ -71,11 +86,11 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
         <SplitPanel amount={t.amount} onBack={() => setTag(null)} onDone={(share, grp) => onDone(t.id, tag, account, share, { note, group: grp ?? undefined })} />
       ) : (
         <>
-          <Text style={s.label}>{account ? 'Paid from' : 'Paid from: pick one'}</Text>
+          <Cap style={s.label} color={account ? undefined : th.danger}>{account ? 'Paid from' : 'Paid from: pick one'}</Cap>
           <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
           <View style={{ height: 8 }} />
           <GroupToggle value={group} onChange={setGroup} />
-          <Text style={[s.label, { marginTop: 12 }]}>What was it for?</Text>
+          <Cap style={[s.label, { marginTop: 12 }]}>What was it for?</Cap>
           <TagGrid onPick={pick} disabled={!account} suggest={suggest} maxHeight={250} />
         </>
       )}
@@ -83,18 +98,19 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
   );
 }
 
-const mk = (t: Theme, R = receipt(t)) => StyleSheet.create({
-  wrap: { flex: 1, paddingHorizontal: 18, paddingBottom: 14 },
+const mkBill = (t: Theme) => StyleSheet.create({
+  kicker: { color: t.dim, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 4 },
+  amount: { color: t.text, fontSize: 56, fontWeight: '600', letterSpacing: -2, marginVertical: 2, maxWidth: '100%', fontFamily: mono },
+  merchant: { color: t.text, fontSize: 18, fontFamily: mono, fontWeight: '700', textAlign: 'center' },
+  meta: { color: t.dim, fontSize: 12.5, fontFamily: mono, marginTop: 4 },
+});
+
+const mk = (t: Theme) => StyleSheet.create({
+  wrap: { flex: 1, paddingHorizontal: 16, paddingBottom: 14 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10 },
-  brand: { color: t.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
-  count: { backgroundColor: '#f87171', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 },
-  countText: { color: '#1a0606', fontWeight: '800', fontSize: 12.5 },
-  add: { width: 46, height: 46, borderRadius: 10, backgroundColor: t.fill, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
+  brand: { color: t.text, fontSize: 20, fontFamily: mono, fontWeight: '700', letterSpacing: 5 },
+  count: { backgroundColor: t.danger, borderRadius: 4, paddingHorizontal: 9, paddingVertical: 4 },
+  countText: { color: t.onDanger, fontWeight: '700', fontFamily: mono, fontSize: 12, letterSpacing: 1.2 },
   hero: { flex: 1, justifyContent: 'center', minHeight: 120 },
-  card: { alignItems: 'center', paddingVertical: 20, paddingHorizontal: 20, paddingBottom: 22 },
-  kicker: { color: R.ink2, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 4 },
-  amount: { color: R.ink, fontSize: 56, fontWeight: '800', letterSpacing: -2, marginVertical: 2, maxWidth: '100%', fontFamily: mono },
-  merchant: { color: R.ink, fontSize: 18, fontFamily: mono, fontWeight: '700', textAlign: 'center' },
-  meta: { color: R.ink2, fontSize: 12.5, fontFamily: mono, marginTop: 4 },
-  label: { color: t.dim, fontSize: 13, fontWeight: '700', marginBottom: 6, marginLeft: 4 },
+  label: { marginBottom: 6 },
 });

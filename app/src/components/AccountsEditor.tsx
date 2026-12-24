@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Plus, Trash2 } from 'lucide-react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import type { Account } from '../../modules/tally-capture/src';
 import { BANKS, bankStyle } from '../accounts';
 import { rupees } from '../format';
-import { useStyles, useTheme, type Theme } from '../theme';
+import { mono, useStyles, useTheme, type Theme } from '../theme';
+import { Btn, Cap, Chip, Rule, Text, TextInput } from '../ui';
 
 type Draft = { id: string; name: string; kind: 'bank' | 'cash'; base: string; orig?: Account };
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -14,11 +14,12 @@ const toDraft = (a: Account): Draft => ({ id: a.id, name: a.name, kind: a.kind, 
 
 export const starterAccounts = (): Account[] => [];
 
+/** Two-letter stamp in the bank's colour. */
 export function Badge({ name, kind, size = 44 }: { name: string; kind: 'bank' | 'cash'; size?: number }) {
   const b = bankStyle(name, kind);
   return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.22, backgroundColor: b.color + '26', borderWidth: 1, borderColor: b.color + '66', alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: b.color, fontWeight: '800', fontSize: size * 0.34, letterSpacing: -0.5, fontFamily: 'monospace' }}>{b.mono}</Text>
+    <View style={{ width: size, height: size, borderRadius: 4, backgroundColor: b.color + '26', borderWidth: 1.5, borderColor: b.color + '88', alignItems: 'center', justifyContent: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Text style={{ color: b.color, fontWeight: '700', fontSize: size * 0.34, letterSpacing: -0.5, fontFamily: mono }}>{b.mono}</Text>
     </View>
   );
 }
@@ -44,68 +45,53 @@ export function AccountsEditor({ accounts, onSave, cta, maxHeight, fill }: { acc
   return (
     <View style={fill ? { flex: 1 } : undefined}>
       <ScrollView style={fill ? { flex: 1 } : { maxHeight: maxHeight ?? 420, flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
-        <Text style={s.label}>TAP TO ADD</Text>
+        <Cap style={s.label}>Tap to add</Cap>
         <View style={s.chips}>
-          {BANKS.filter(b => !have(b)).map(b => {
-            const st = bankStyle(b, 'bank');
-            return (
-              <Pressable key={b} onPress={() => add(b, 'bank')} style={s.chip} accessibilityLabel={`Add ${b}`}>
-                <View style={[s.dot, { backgroundColor: st.color }]} /><Text style={s.chipText}>{b}</Text>
-              </Pressable>
-            );
-          })}
-          <Pressable onPress={() => add('', 'bank')} style={[s.chip, s.chipDash]}><Plus size={14} color={t.dim} /><Text style={[s.chipText, { color: t.dim }]}>Other bank</Text></Pressable>
-          {!rows.some(r => r.kind === 'cash') && (
-            <Pressable onPress={() => add('Cash', 'cash')} style={[s.chip, { borderColor: t.accent + '88' }]}><View style={[s.dot, { backgroundColor: t.accent }]} /><Text style={s.chipText}>Cash</Text></Pressable>
-          )}
+          {BANKS.filter(b => !have(b)).map(b => <Chip key={b} label={b} color={bankStyle(b, 'bank').color} onPress={() => add(b, 'bank')} a11y={`Add ${b}`} />)}
+          <Chip label="Other bank" icon={Plus} dashed onPress={() => add('', 'bank')} />
+          {!rows.some(r => r.kind === 'cash') && <Chip label="Cash" color={t.accent} onPress={() => add('Cash', 'cash')} />}
         </View>
 
-        <Text style={[s.label, { marginTop: 18 }]}>{rows.length ? 'TODAY’S BALANCES' : 'YOUR ACCOUNTS'}</Text>
+        <Cap style={[s.label, { marginTop: 20 }]}>{rows.length ? 'Today’s balances' : 'Your accounts'}</Cap>
         {rows.length === 0 && <View style={s.empty}><Text style={s.emptyText}>Add at least one bank or cash above.</Text></View>}
         {rows.map(r => {
           const b = bankStyle(r.name, r.kind);
           return (
-            <View key={r.id} style={s.card}>
-              <LinearGradient colors={[b.color + (t.isDark ? '22' : '18'), 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-              <View style={s.cardTop}>
+            <View key={r.id} style={s.row}>
+              <View style={s.rowTop}>
                 <Badge name={r.name} kind={r.kind} />
-                <TextInput value={r.name} onChangeText={n => set(r.id, { name: n })} placeholder="Account name" placeholderTextColor={t.faint} style={s.name} autoFocus={!r.name && r.kind === 'bank'} />
-                {rows.length > 1 && <Pressable onPress={() => setRows(x => x.filter(y => y.id !== r.id))} hitSlop={10} accessibilityLabel={`Remove ${r.name || 'account'}`}><Trash2 size={19} color={t.faint} /></Pressable>}
+                <TextInput value={r.name} onChangeText={n => set(r.id, { name: n })} placeholder="Account name" placeholderTextColor={t.faint} style={s.name} autoFocus={!r.name && r.kind === 'bank'} accessibilityLabel="Account name" />
+                {rows.length > 1 && <Pressable onPress={() => setRows(x => x.filter(y => y.id !== r.id))} style={s.trash} accessibilityRole="button" accessibilityLabel={`Remove ${r.name || 'account'}`}><Trash2 size={19} color={t.dim} /></Pressable>}
               </View>
               <View style={s.balRow}>
                 <Text style={[s.rs, { color: b.color }]}>₹</Text>
-                <TextInput value={r.base} onChangeText={x => set(r.id, { base: x.replace(/[^\d.]/g, '') })} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={t.faint} style={s.bal} />
+                <TextInput value={r.base} onChangeText={x => set(r.id, { base: x.replace(/[^\d.]/g, '') })} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={t.faint} style={s.bal} accessibilityLabel={`${r.name || 'Account'} balance right now`} />
               </View>
               <Text style={s.hint}>Balance right now</Text>
+              <Rule style={{ marginTop: 14 }} />
             </View>
           );
         })}
       </ScrollView>
-      {rows.length > 0 && <View style={s.total}><Text style={s.totalLabel}>{rows.length} account{rows.length > 1 ? 's' : ''}</Text><Text style={s.totalValue}>{rupees(total)}</Text></View>}
-      <Pressable disabled={!valid} onPress={save} style={[s.cta, !valid && { opacity: 0.35 }]}><Text style={s.ctaText}>{cta}</Text></Pressable>
+      {rows.length > 0 && <View style={s.total}><Cap>{rows.length} account{rows.length > 1 ? 's' : ''}</Cap><Text style={s.totalValue}>{rupees(total)}</Text></View>}
+      <Btn label={cta} disabled={!valid} onPress={save} />
     </View>
   );
 }
 
 const mk = (t: Theme) => StyleSheet.create({
-  label: { color: t.dim, fontSize: 12, fontWeight: '800', letterSpacing: 1.4, marginBottom: 10, marginLeft: 2 },
+  label: { marginBottom: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 38, paddingHorizontal: 13, borderRadius: 19, backgroundColor: t.card, borderWidth: 1.5, borderColor: t.line, ...t.elev },
-  chipDash: { borderStyle: 'dashed', borderColor: t.line2, backgroundColor: 'transparent', elevation: 0, shadowOpacity: 0 },
-  chipText: { color: t.text, fontWeight: '700', fontSize: 13.5 },
-  dot: { width: 9, height: 9, borderRadius: 5 },
-  empty: { padding: 18, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.line2, alignItems: 'center' },
-  emptyText: { color: t.dim, fontWeight: '600' },
-  card: { padding: 16, borderRadius: 24, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, marginBottom: 12, overflow: 'hidden', ...t.elev },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  name: { flex: 1, color: t.text, fontSize: 17, fontWeight: '800', padding: 0, height: 44 },
-  balRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14 },
-  rs: { fontSize: 30, fontWeight: '800' },
-  bal: { flex: 1, color: t.text, fontSize: 38, fontWeight: '800', letterSpacing: -1, padding: 0, height: 52, fontVariant: ['tabular-nums'] },
-  hint: { color: t.dim, fontSize: 12.5, fontWeight: '600', marginTop: 2 },
-  total: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 4 },
-  totalLabel: { color: t.dim, fontWeight: '700', fontSize: 13.5 },
-  totalValue: { color: t.text, fontWeight: '800', fontSize: 20, fontVariant: ['tabular-nums'] },
-  cta: { height: 56, borderRadius: 20, backgroundColor: t.btn, alignItems: 'center', justifyContent: 'center' },
-  ctaText: { color: t.onBtn, fontWeight: '800', fontSize: 16.5 },
+  empty: { padding: 18, borderRadius: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.line2, alignItems: 'center' },
+  emptyText: { color: t.dim, fontWeight: '500' },
+  row: { marginBottom: 14 },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  name: { flex: 1, color: t.text, fontSize: 17, fontWeight: '600', padding: 0, minHeight: 48 },
+  trash: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  balRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  rs: { fontSize: 28, fontWeight: '600', fontFamily: mono },
+  bal: { flex: 1, color: t.text, fontSize: 36, fontWeight: '600', fontFamily: mono, letterSpacing: -1, padding: 0, height: 52 },
+  hint: { color: t.dim, fontSize: 12.5, fontWeight: '500', marginTop: 2 },
+  total: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 2 },
+  totalValue: { color: t.text, fontWeight: '700', fontSize: 20, fontFamily: mono },
 });

@@ -1,38 +1,33 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, G } from 'react-native-svg';
+import { View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { mono, useTheme } from '../theme';
+import { Text } from '../ui';
 
 export type Slice = { value: number; color: string; label: string };
 
-// A flat ring. Slices are stroked arcs on one circle; gaps are drawn by trimming each arc slightly.
-export function Donut({ slices, size = 150, stroke = 20, centre, caption }: { slices: Slice[]; size?: number; stroke?: number; centre: string; caption: string }) {
+const pt = (cx: number, cy: number, r: number, a: number) => `${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`;
+
+/** A filled pie, first slice starting at 12 o'clock and running clockwise. Slices are separated by a hairline in the surface colour. */
+export function Pie({ slices, size = 164, label }: { slices: Slice[]; size?: number; label?: string }) {
   const t = useTheme();
-  const total = slices.reduce((n, x) => n + x.value, 0) || 1;
-  const r = (size - stroke) / 2;
-  const C = 2 * Math.PI * r;
-  const gap = slices.length > 1 ? 2 : 0;
-  let off = 0;
+  const live = slices.filter(x => x.value > 0);
+  const total = live.reduce((n, x) => n + x.value, 0);
+  const c = size / 2, r = c - 2;
+  let a = -Math.PI / 2;
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size }} accessible accessibilityRole="image" accessibilityLabel={label ?? 'Pie chart'}>
       <Svg width={size} height={size}>
-        <G rotation={-90} origin={`${size / 2}, ${size / 2}`}>
-          <Circle cx={size / 2} cy={size / 2} r={r} stroke={t.fill} strokeWidth={stroke} fill="none" />
-          {slices.map((x, i) => {
-            const len = (x.value / total) * C;
-            const el = (
-              <Circle key={i} cx={size / 2} cy={size / 2} r={r} stroke={x.color} strokeWidth={stroke} fill="none"
-                strokeDasharray={`${Math.max(0, len - gap)} ${C}`} strokeDashoffset={-off} />
-            );
-            off += len;
-            return el;
-          })}
-        </G>
+        {total <= 0 ? <Circle cx={c} cy={c} r={r} fill={t.fill2} /> : live.length === 1 ? (
+          <Circle cx={c} cy={c} r={r} fill={live[0].color} />
+        ) : live.map((x, i) => {
+          const sweep = (x.value / total) * Math.PI * 2;
+          const a2 = a + sweep;
+          const d = `M${c} ${c} L${pt(c, c, r, a)} A${r} ${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${pt(c, c, r, a2)} Z`;
+          a = a2;
+          return <Path key={i} d={d} fill={x.color} stroke={t.card} strokeWidth={2} strokeLinejoin="round" />;
+        })}
       </Svg>
-      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} pointerEvents="none">
-        <Text style={{ color: t.text, fontFamily: mono, fontSize: 17, fontWeight: '700' }}>{centre}</Text>
-        <Text style={{ color: t.dim, fontSize: 10.5, fontWeight: '800', letterSpacing: 1.5, marginTop: 2 }}>{caption}</Text>
-      </View>
     </View>
   );
 }
@@ -40,12 +35,12 @@ export function Donut({ slices, size = 150, stroke = 20, centre, caption }: { sl
 export function Legend({ slices, total }: { slices: Slice[]; total: number }) {
   const t = useTheme();
   return (
-    <View style={{ flex: 1, gap: 7 }}>
+    <View style={{ flex: 1, gap: 4 }}>
       {slices.map((x, i) => (
-        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: x.color }} />
-          <Text style={{ color: t.text, fontSize: 13, fontWeight: '600', flex: 1 }} numberOfLines={1}>{x.label}</Text>
-          <Text style={{ color: t.dim, fontFamily: mono, fontSize: 12 }}>{Math.round((x.value / (total || 1)) * 100)}%</Text>
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26 }}>
+          <View style={{ width: 11, height: 11, borderRadius: 2, backgroundColor: x.color }} />
+          <Text style={{ color: t.text, fontSize: 13, fontWeight: '500', flex: 1 }} numberOfLines={1}>{x.label}</Text>
+          <Text style={{ color: t.dim, fontFamily: mono, fontSize: 12.5, fontWeight: '600' }}>{Math.round((x.value / (total || 1)) * 100)}%</Text>
         </View>
       ))}
     </View>

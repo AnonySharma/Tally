@@ -20,8 +20,7 @@ import { Intro } from './src/screens/Intro';
 import { Insights } from './src/screens/Insights';
 import { Lock } from './src/screens/Lock';
 import { dueRecurring, monthKey } from './src/recurring';
-import { monthSpend } from './src/budgets';
-import { rupees } from './src/format';
+import { nudges } from './src/budgets';
 import { ThemeProvider, useTheme } from './src/theme';
 import { AccountsSheet, AddSheet, EditSheet } from './src/screens/Sheets';
 
@@ -44,19 +43,19 @@ function Root() {
   const [alerts, setAlerts] = useState(true);
   const [accounts, setAccounts] = useState<Account[]>(() => Tally.listAccounts());
   const [adding, setAdding] = useState(false);
-  const [addGroupName, setAddGroupName] = useState<string | null>(null);
-  const openAdd = (g?: string) => { setAddGroupName(g ?? null); setAdding(true); };
-  const rememberGroup = (g: string | null | undefined, tag: string) => { if (g && config.groupTags[g] !== tag) updateConfig({ ...config, groupTags: { ...config.groupTags, [g]: tag } }); };
+  const [addSection, setAddSection] = useState<string | null>(null);
+  const openAdd = (sectionId?: string) => { setAddSection(sectionId ?? null); setAdding(true); };
   const [editingAccounts, setEditingAccounts] = useState(false);
   const [editing, setEditing] = useState<Txn | null>(null);
   const [config, setConfig] = useState<Config>(() => parseConfig(Tally.loadConfig()));
   const updateConfig = (c: Config) => { setConfig(c); Tally.saveConfig(JSON.stringify(c)); };
   const [unlocked, setUnlocked] = useState(false);
   const leftAt = React.useRef(0);
-  const [settings, setSettings] = useState(false);
-  const [insights, setInsights] = useState(false);
-  const [intro, setIntro] = useState(false);
-  const [preview, setPreview] = useState(false);
+  // Screens opened on top of home, newest last. Back pops one; opening Insights from Settings returns to Settings.
+  const [layers, setLayers] = useState<Layer[]>([]);
+  const push = (l: Layer) => setLayers(ls => (ls.includes(l) ? ls : [...ls, l]));
+  const pop = () => setLayers(ls => ls.slice(0, -1));
+  const settingsBack = React.useRef<(() => boolean) | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   const reload = useCallback(() => {
@@ -91,7 +90,7 @@ function Root() {
   // Nightly check: due from the chosen time until marked done for that calendar day.
   const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   const rv = config.review;
-  const nightlyDue = preview || (rv.on && rv.doneDay !== dayKey(now) && now.getHours() * 60 + now.getMinutes() >= rv.hour * 60 + rv.minute);
+  const nightlyDue = (rv.on && rv.doneDay !== dayKey(now) && now.getHours() * 60 + now.getMinutes() >= rv.hour * 60 + rv.minute);
   const setReview = (next: Review) => {
     const n = new Date();
     const passed = n.getHours() * 60 + n.getMinutes() >= next.hour * 60 + next.minute;
@@ -99,7 +98,7 @@ function Root() {
     const moved = next.on !== rv.on || next.hour !== rv.hour || next.minute !== rv.minute;
     updateConfig({ ...config, review: moved && passed && next.on ? { ...next, doneDay: dayKey(n) } : next });
   };
-  const finishNightly = () => { setPreview(false); updateConfig({ ...config, review: { ...rv, doneDay: dayKey(new Date()) } }); };
+  const finishNightly = () => { updateConfig({ ...config, review: { ...rv, doneDay: dayKey(new Date()) } }); };
   const today = useMemo(() => txns.filter(t => t.tag && dayKey(new Date(t.ts)) === dayKey(now)).sort((a, b) => b.ts - a.ts), [txns, now]);
   const wall = setupDone && (queue.length > 0 || nightlyDue);
 
@@ -117,31 +116,32 @@ function Root() {
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
 
 
-  // The wall: while anything is untagged, Back does nothing.
+  // A wall (something to tag, or the nightly check) sweeps away anything opened on top of home.
+  useEffect(() => { if (wall && layers.length) setLayers([]); }, [wall, layers.length]);
+
+  // While anything is untagged, Back does nothing. Otherwise it closes the top layer, or steps back inside Settings first.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (wall) return true;
-      if (insights) { setInsights(false); return true; }
-      if (intro) { setIntro(false); return true; }
-      if (settings) { setSettings(false); return true; }
-      return false;
+      if (!layers.length) return false;
+      if (layers[layers.length - 1] === 'settings' && settingsBack.current?.()) return true;
+      pop();
+      return true;
     });
     return () => sub.remove();
-  }, [wall, settings, insights, intro]);
+  }, [wall, layers]);
+
+  const afterTag = (all: Txn[], tag: string, added: number) => {
+    if (Platform.OS !== 'android') return;
+    const msgs = nudges(all, config, tag, added);
+    if (msgs.length) ToastAndroid.show(msgs.join('\n'), ToastAndroid.LONG);
+  };
 
   const finish = (id: string, tag: string, account: string | null, share: number, x: Extra = {}, refund?: number) => {
     Tally.classify(id, tag, account, share, x);
-    rememberGroup(x.group, tag);
     if (refund != null) Tally.patchTxn(id, { refund });
     const all = Tally.listTxns(); setTxns(all);
-    // Budget nudge: at 80% and again once it's blown.
-    const limit = config.budgets[tag];
-    if (limit > 0 && Platform.OS === 'android') {
-      const spent = monthSpend(all, tag); const pct = spent / limit;
-      const label = config.tags.find(c => c.id === tag)?.label ?? tag;
-      if (pct >= 1) ToastAndroid.show(`${label}: over budget, ${rupees(spent)} of ${rupees(limit)}`, ToastAndroid.LONG);
-      else if (pct >= 0.8) ToastAndroid.show(`${label}: ${Math.round(pct * 100)}% of ${rupees(limit)} used this month`, ToastAndroid.LONG);
-    }
+    afterTag(all, tag, share);
   };
   const settle = (ids: string[], settled: boolean) => { ids.forEach(i => Tally.patchTxn(i, { settled })); setTxns(Tally.listTxns()); };
   const saveAccounts = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); setEditingAccounts(false); };
@@ -163,7 +163,11 @@ function Root() {
   };
 
   const firstRun = !config.introSeen;
-  const endIntro = () => { setIntro(false); if (firstRun) updateConfig({ ...config, introSeen: true }); };
+  const endIntro = () => { if (firstRun) updateConfig({ ...config, introSeen: true }); else pop(); };
+  const introAct = {
+    get: async () => ({ access: Tally.hasAccess(), alerts: await canPostCheck(), overlay: Tally.canOverlay(), full: Tally.canFullScreen() }),
+    access: Tally.openAccessSettings, alerts: askAlerts, overlay: Tally.openOverlaySettings, full: Tally.openFullScreenSettings, appInfo: Tally.openAppInfo,
+  };
 
   return (
     <ThemeProvider pref={config.theme}>
@@ -172,11 +176,8 @@ function Root() {
       <View style={s.fill}>
         {config.lock && !unlocked && !firstRun ? (
           <Lock onUnlock={() => setUnlocked(true)} />
-        ) : firstRun || intro ? (
-          <Intro onDone={endIntro} firstRun={firstRun} act={{
-            get: async () => ({ access: Tally.hasAccess(), alerts: await canPostCheck(), overlay: Tally.canOverlay(), full: Tally.canFullScreen() }),
-            access: Tally.openAccessSettings, alerts: askAlerts, overlay: Tally.openOverlaySettings, full: Tally.openFullScreenSettings, appInfo: Tally.openAppInfo,
-          }} />
+        ) : firstRun ? (
+          <Intro onDone={endIntro} firstRun act={introAct} />
         ) : !setupDone ? (
           <Setup access={access} alerts={alerts} onAccess={Tally.openAccessSettings} onAlerts={askAlerts} onAppInfo={Tally.openAppInfo} />
         ) : accounts.length === 0 ? (
@@ -185,16 +186,27 @@ function Root() {
           <Gate queue={queue} accounts={accounts} history={txns} onDone={finish} onAdd={() => openAdd()} />
         ) : nightlyDue ? (
           <Nightly onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={finishNightly} />
-        ) : insights ? (
-          <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={() => setInsights(false)} />
-        ) : settings ? (
-          <Settings accounts={accounts} onRestore={restore} onIntro={() => setIntro(true)} onInsights={() => { setSettings(false); setInsights(true); }} onClose={() => setSettings(false)} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => { setSettings(false); setPreview(true); }} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
         ) : (
-          <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={openAdd} onAccounts={() => setEditingAccounts(true)} onSettings={() => setSettings(true)} onInsights={() => setInsights(true)} />
+          <>
+            <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={openAdd} onAccounts={() => setEditingAccounts(true)} onSettings={() => push('settings')} onInsights={() => push('insights')} />
+            {layers.map(l => (
+              <Layer key={l}>
+                {l === 'insights' ? <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={pop} />
+                  : l === 'settings' ? <Settings backRef={settingsBack} accounts={accounts} onRestore={restore} onIntro={() => push('intro')} onInsights={() => push('insights')} onClose={pop} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => push('preview')} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
+                  : l === 'preview' ? <Nightly preview onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={pop} />
+                  : <Intro onDone={endIntro} firstRun={false} act={introAct} />}
+              </Layer>
+            ))}
+          </>
         )}
       </View>
-      <AddSheet visible={adding} preset={addGroupName} accounts={accounts} history={txns} onClose={() => setAdding(false)}
-        onSave={(amount, t, account, share, x) => { Tally.addManual(amount, t, account, share, x); rememberGroup(x.group, t); setTxns(Tally.listTxns()); setAdding(false); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }} />
+      <AddSheet visible={adding} preset={addSection} accounts={accounts} history={txns} onClose={() => setAdding(false)}
+        onSave={(amount, tag, account, share, x, merchant) => {
+          Tally.addManual(amount, tag, account, share, x, merchant);
+          const all = Tally.listTxns(); setTxns(all); setAdding(false);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          afterTag(all, tag, share);
+        }} />
       <EditSheet txn={editing} accounts={accounts} onClose={() => setEditing(null)}
         onPick={(t, account, note, refund) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group }, refund); setEditing(null); }} />
       <AccountsSheet visible={editingAccounts} accounts={accounts} onClose={() => setEditingAccounts(false)} onSave={saveAccounts} />
@@ -202,6 +214,13 @@ function Root() {
     </ConfigCtx.Provider>
     </ThemeProvider>
   );
+}
+
+type Layer = 'settings' | 'insights' | 'preview' | 'intro';
+/** A screen laid over home. Opaque, so the screen beneath never shows through. */
+function Layer({ children }: { children: React.ReactNode }) {
+  const t = useTheme();
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor: t.bg }]}>{children}</View>;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {

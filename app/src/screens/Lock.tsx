@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Lock as LockIcon } from 'lucide-react-native';
+import { StyleSheet, View } from 'react-native';
 import * as LocalAuth from 'expo-local-authentication';
 import { useStyles, type Theme, useTheme } from '../theme';
+import { Btn, Mark, Text } from '../ui';
 
 export const authenticate = (message = 'Unlock Tally') =>
   LocalAuth.authenticateAsync({ promptMessage: message }).then(r => r.success).catch(() => false);
@@ -14,17 +14,14 @@ export function Lock({ onUnlock }: { onUnlock: () => void }) {
   useEffect(() => { go(); }, [go]);
   return (
     <View style={s.wrap}>
-      <View style={s.icon}><LockIcon size={30} color={t.onAccent} strokeWidth={2.2} /></View>
-      <Text style={s.title}>Tally is locked</Text>
-      <Pressable onPress={go} style={s.btn} accessibilityRole="button"><Text style={s.btnText}>Unlock</Text></Pressable>
+      <Mark size={56} color={t.text} />
+      <Text style={s.title}>TALLY IS LOCKED</Text>
+      <Btn label="Unlock" onPress={go} style={{ alignSelf: 'stretch', marginHorizontal: 40 }} />
     </View>
   );
 }
 
 const mk = (t: Theme) => StyleSheet.create({
-  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, backgroundColor: t.bg },
-  icon: { width: 64, height: 64, borderRadius: 18, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
-  title: { color: t.text, fontSize: 22, fontWeight: '800' },
-  btn: { paddingHorizontal: 28, height: 46, borderRadius: 12, backgroundColor: t.fill2, alignItems: 'center', justifyContent: 'center' },
-  btnText: { color: t.text, fontWeight: '700', fontSize: 15 },
+  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 22, backgroundColor: t.bg },
+  title: { color: t.text, fontSize: 15, fontFamily: 'monospace', fontWeight: '700', letterSpacing: 3 },
 });

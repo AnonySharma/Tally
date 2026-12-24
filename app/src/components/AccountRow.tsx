@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { Landmark, Users, Wallet } from 'lucide-react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Check, Landmark, Wallet } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { Account } from '../../modules/tally-capture/src';
 import { useStyles, useTheme, type Theme } from '../theme';
+import { Text } from '../ui';
 
 /** "Paid from" chips. Nothing is pre-selected when the app has no history, so the first payment forces a choice. */
 export function AccountRow({ accounts, value, onChange, highlight }: { accounts: Account[]; value: string | null; onChange: (id: string) => void; highlight?: boolean }) {
@@ -17,7 +18,7 @@ export function AccountRow({ accounts, value, onChange, highlight }: { accounts:
           <Pressable key={a.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Paid from ${a.name}`}
             onPress={() => { Haptics.selectionAsync().catch(() => {}); onChange(a.id); }}
             style={[s.chip, on && s.chipOn, !value && highlight && s.chipNudge]}>
-            <Icon size={16} color={on ? t.onBtn : t.text} strokeWidth={2.4} />
+            <Icon size={16} color={on ? t.onBtn : t.text} strokeWidth={2.2} />
             <Text style={[s.chipText, on && { color: t.onBtn }]} numberOfLines={1}>{a.name}</Text>
           </Pressable>
         );
@@ -26,24 +27,25 @@ export function AccountRow({ accounts, value, onChange, highlight }: { accounts:
   );
 }
 
+/** Checkbox row: "this was a group bill, I only owe my share". */
 export function GroupToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   const s = useStyles(mk);
   const t = useTheme();
   return (
-    <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); onChange(!value); }} style={s.group} accessibilityRole="switch" accessibilityState={{ checked: value }}>
-      <Users size={18} color={value ? t.pink : t.dim} strokeWidth={2.3} />
+    <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); onChange(!value); }} style={s.group} accessibilityRole="checkbox" accessibilityLabel="Group bill, I only owe my share" accessibilityState={{ checked: value }}>
+      <View style={[s.box, value && { backgroundColor: t.btn, borderColor: t.btn }]}>{value && <Check size={16} color={t.onBtn} strokeWidth={3.2} />}</View>
       <Text style={[s.groupText, value && { color: t.text }]}>Group bill: I only owe my share</Text>
-      <Switch value={value} onValueChange={onChange} trackColor={{ false: t.fill2, true: t.pink }} thumbColor="#fff" />
     </Pressable>
   );
 }
 
 const mk = (t: Theme) => StyleSheet.create({
   row: { gap: 8, paddingVertical: 2 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 42, paddingHorizontal: 14, borderRadius: 10, backgroundColor: t.fill, borderWidth: 1.5, borderColor: 'transparent', maxWidth: 200 },
-  chipOn: { backgroundColor: t.btn },
-  chipNudge: { borderColor: '#fbbf24' },
-  chipText: { color: t.text, fontWeight: '700', fontSize: 14 },
-  group: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 14, paddingRight: 10, borderRadius: 10, backgroundColor: t.fill },
-  groupText: { flex: 1, color: t.dim, fontWeight: '700', fontSize: 13.5 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 14, borderRadius: 6, borderWidth: 1.5, borderColor: t.line2, maxWidth: 220 },
+  chipOn: { backgroundColor: t.btn, borderColor: t.btn },
+  chipNudge: { borderColor: t.accent, borderWidth: 2 },
+  chipText: { color: t.text, fontWeight: '600', fontSize: 14.5, flexShrink: 1 },
+  group: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  box: { width: 24, height: 24, borderRadius: 4, borderWidth: 1.5, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
+  groupText: { flex: 1, color: t.dim, fontWeight: '600', fontSize: 14 },
 });

@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Delete } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { useStyles, useTheme, type Theme } from '../theme';
+import { mono, useStyles, useTheme, type Theme } from '../theme';
+import { Text } from '../ui';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
 
@@ -21,7 +22,7 @@ export function Keypad({ onKey }: { onKey: (k: string) => void }) {
   return (
     <View style={s.pad}>
       {KEYS.map(k => (
-        <Pressable key={k} accessibilityLabel={k === '⌫' ? 'Delete' : k}
+        <Pressable key={k} accessibilityRole="button" accessibilityLabel={k === '⌫' ? 'Delete' : k === '.' ? 'Decimal point' : k}
           onPress={() => { Haptics.selectionAsync().catch(() => {}); onKey(k); }}
           style={({ pressed }) => [s.key, pressed && { backgroundColor: t.fill2 }]}>
           {k === '⌫' ? <Delete size={24} color={t.text} /> : <Text style={s.keyText}>{k}</Text>}
@@ -33,6 +34,6 @@ export function Keypad({ onKey }: { onKey: (k: string) => void }) {
 
 const mk = (t: Theme) => StyleSheet.create({
   pad: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  key: { width: '31.9%', height: 56, borderRadius: 18, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
-  keyText: { color: t.text, fontSize: 24, fontWeight: '600' },
+  key: { width: '31.9%', height: 58, borderRadius: 6, borderWidth: 1.5, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
+  keyText: { color: t.text, fontSize: 25, fontWeight: '500', fontFamily: mono },
 });

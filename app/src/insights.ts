@@ -75,3 +75,26 @@ export function subscriptions(txns: Txn[]): Sub[] {
   });
   return out.sort((a, b) => b.perMonth - a.perMonth);
 }
+
+/** Fixed colours by section order, so a section keeps its colour from one visit to the next. */
+export const SECTION_COLORS = ['#fbbf24', '#60a5fa', '#34d399', '#f472b6', '#a78bfa', '#fb923c', '#22d3ee', '#a3e635'];
+export type SectionSlice = { id: string; name: string; color: string; v: number; n: number };
+
+/**
+ * Roll category totals up into sections. A category that sits in several sections counts once, in the first. Categories in no
+ * section go under "More". Sections with nothing spent are left out.
+ */
+export function bySection(cats: { key: string; v: number; n: number }[], config: Config): SectionSlice[] {
+  const home = new Map<string, number>();
+  config.sections.forEach((s, i) => s.tags.forEach(id => { if (!home.has(id)) home.set(id, i); }));
+  const acc = new Map<number, { v: number; n: number }>();
+  cats.forEach(c => {
+    const i = home.get(c.key) ?? -1;
+    const e = acc.get(i) ?? { v: 0, n: 0 };
+    e.v += c.v; e.n += c.n; acc.set(i, e);
+  });
+  return [...acc.entries()].map(([i, e]) => (i < 0
+    ? { id: '__more', name: 'More', color: '#9ca3af', ...e }
+    : { id: config.sections[i].id, name: config.sections[i].name, color: SECTION_COLORS[i % SECTION_COLORS.length], ...e }))
+    .filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+}

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { X } from 'lucide-react-native';
 import { NoteField } from '../components/NoteField';
 import { Sheet } from '../components/Sheet';
 import { TagGrid } from '../components/TagGrid';
@@ -10,62 +11,90 @@ import { AccountsEditor } from '../components/AccountsEditor';
 import { guessAccount } from '../accounts';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { rupees } from '../format';
-import { tagIn, useConfig } from '../config';
-import { useStyles, useTheme, type Theme } from '../theme';
+import { learnedTag, suggestFor, useConfig } from '../config';
+import { mono, useStyles, useTheme, type Theme } from '../theme';
+import { Btn, Cap, IconBtn, Rule, Text, TextInput } from '../ui';
 
-/** Cash / anything the listener missed: amount → account + tag (+ my share if it was a group bill). */
+/**
+ * A manual payment: amount, NEXT, then one scroll of details (title, section + category, paid from, optional split and note)
+ * with SAVE pinned underneath. SAVE says what is still missing instead of guessing it: the category is always picked by hand.
+ */
 export function AddSheet({ visible, preset, accounts, history, onClose, onSave }: {
-  visible: boolean; /** Opened from a group on the FAB: split is built in and the category defaults to that group's. */ preset?: string | null; accounts: Account[]; history: Txn[]; onClose: () => void;
-  onSave: (amount: number, tag: string, account: string, share: number, x: Extra) => void;
+  visible: boolean; /** Section id from the FAB long-press: opens on that section with its "Other" selected (still changeable). */ preset?: string | null;
+  accounts: Account[]; history: Txn[]; onClose: () => void;
+  onSave: (amount: number, tag: string, account: string, share: number, x: Extra, merchant?: string) => void;
 }) {
   const s = useStyles(mk);
+  const t = useTheme();
+  const { config } = useConfig();
   const [v, setV] = useState('');
   const [step, setStep] = useState<'amount' | 'details' | 'split'>('amount');
   const [account, setAccount] = useState<string | null>(null);
   const [group, setGroup] = useState(false);
   const [tag, setTag] = useState('');
+  const [tab, setTab] = useState<string | undefined>(undefined);
+  const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
-  const [pick, setPick] = useState(false);
-  const { config } = useConfig();
+  const section = config.sections.find(x => x.id === preset);
   useEffect(() => {
     if (!visible) return;
-    setV(''); setStep('amount'); setGroup(false); setNote(''); setPick(false);
-    setTag(preset ? config.groupTags[preset] ?? 'Other' : '');
-    setAccount(guessAccount('Manual', history, accounts) ?? accounts.find(a => a.kind === 'cash')?.id ?? null);
-  }, [visible]);
+    setV(''); setStep('amount'); setGroup(false); setNote(''); setTitle('');
+    setTab(section?.id);
+    setTag(section?.other ?? '');
+    setAccount(guessAccount('Manual', history, accounts) ?? (accounts.length === 1 ? accounts[0].id : null));
+  }, [visible, preset]);
   const amount = parseFloat(v) || 0;
+  const name = title.trim();
+  const suggest = useMemo(() => (name.length > 1 ? learnedTag(history, name) ?? suggestFor(config, name) : null), [name, history, config]);
+  const missing = !tag ? 'Pick a category' : !account ? 'Pick an account' : null;
+  const save = (share: number, grp?: string | null) => onSave(amount, tag, account!, share, { note: note.trim() || undefined, group: grp ?? undefined }, name || undefined);
+  const head = (
+    <View style={s.head}>
+      <View style={{ flex: 1 }}>
+        <Cap>New payment</Cap>
+        {section && <Text style={s.preset} numberOfLines={1}>{section.name}</Text>}
+      </View>
+      <IconBtn icon={X} label="Close" onPress={onClose} />
+    </View>
+  );
   return (
-    <Sheet visible={visible} onClose={onClose}>
+    <Sheet visible={visible} onClose={onClose} tall>
       {step === 'split' ? (
-        <SplitPanel amount={amount} onBack={() => setStep('details')} initialGroup={preset} onDone={(share, grp) => onSave(amount, tag, account!, share, { note, group: grp ?? undefined })} />
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <SplitPanel amount={amount} onBack={() => setStep('details')} onDone={(share, grp) => save(share, grp)} />
+        </ScrollView>
+      ) : step === 'amount' ? (
+        <View style={{ flex: 1 }}>
+          {head}
+          <View style={s.big}>
+            <Text style={[s.amount, !amount && { color: t.faint }]} accessibilityLabel={amount ? `Amount ${v} rupees` : 'Amount, nothing entered yet'}>{v ? '₹' + v : '₹0'}</Text>
+          </View>
+          <Rule double style={{ marginBottom: 12 }} />
+          <Keypad onKey={k => setV(p => pressKey(p, k))} />
+          <Btn label="Next" disabled={!amount} onPress={() => setStep('details')} hint="Then add a title and pick a category" style={{ marginTop: 12 }} />
+        </View>
       ) : (
-        <>
-          <Text style={s.kicker}>{step === 'amount' ? 'HOW MUCH?' : 'WHAT FOR?'}</Text>
-          <Text style={[s.amount, !amount && { color: '#4a4a52' }]}>{v ? '₹' + v : '₹0'}</Text>
-          {step === 'amount' ? (
-            <>
-              <Keypad onKey={k => setV(p => pressKey(p, k))} />
-              <Pressable disabled={!amount} onPress={() => setStep('details')} style={[s.next, !amount && { opacity: 0.35 }]}><Text style={s.nextText}>Next</Text></Pressable>
-            </>
-          ) : (
-            <>
-              <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
-              <Pressable style={{ height: 8 }} />
-              {preset ? <Text style={s.preset}>{preset.toUpperCase()}</Text> : <GroupToggle value={group} onChange={setGroup} />}
-              <NoteField value={note} onChange={setNote} />
-              <Pressable style={{ height: 10 }} />
-              {preset ? (
-                <>
-                  <Pressable onPress={() => setPick(p => !p)} style={s.catRow} accessibilityLabel="Change category">
-                    <Text style={s.catKey}>CATEGORY</Text><Text style={s.catVal}>{tagIn(config, tag)?.label ?? tag}  ·  {pick ? 'hide' : 'change'}</Text>
-                  </Pressable>
-                  {pick && <TagGrid compact maxHeight={220} selected={tag} onPick={id => { setTag(id); setPick(false); }} />}
-                  <Pressable disabled={!account} onPress={() => setStep('split')} style={[s.next, !account && { opacity: 0.35 }]}><Text style={s.nextText}>Your share</Text></Pressable>
-                </>
-              ) : <TagGrid compact maxHeight={280} disabled={!account} onPick={t => { if (group) { setTag(t); setStep('split'); } else onSave(amount, t, account!, amount, { note }); }} />}
-            </>
-          )}
-        </>
+        <View style={{ flex: 1 }}>
+          {head}
+          <Pressable onPress={() => setStep('amount')} style={s.amountRow} accessibilityRole="button" accessibilityLabel={`Amount ${rupees(amount)}. Tap to change`}>
+            <Text style={s.amountSm}>{rupees(amount)}</Text><Text style={s.edit}>Edit</Text>
+          </Pressable>
+          <Rule style={{ marginBottom: 4 }} />
+          <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+            <Cap style={s.label}>Title</Cap>
+            <TextInput value={title} onChangeText={setTitle} placeholder="Who or what? (optional)" placeholderTextColor={t.faint} maxLength={40} style={s.input} accessibilityLabel="Title, optional" returnKeyType="done" />
+            <Cap style={s.label}>Paid from</Cap>
+            <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
+            <Cap style={s.label}>Category{suggest ? '  ✦ remembered' : ''}</Cap>
+            <TagGrid compact selected={tag || null} suggest={suggest} tab={tab} onTab={setTab} onPick={setTag} />
+            <View style={{ height: 6 }} />
+            <GroupToggle value={group} onChange={setGroup} />
+            <NoteField value={note} onChange={setNote} />
+          </ScrollView>
+          <Rule style={{ marginVertical: 6 }} />
+          <Btn label={missing ? missing : group ? 'Your share' : `Save ${rupees(amount)}`} disabled={!!missing} onPress={() => (group ? setStep('split') : save(amount))}
+            a11y={missing ?? (group ? 'Next: your share' : `Save ${rupees(amount)}`)} />
+        </View>
       )}
     </Sheet>
   );
@@ -81,19 +110,23 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
   return (
     <Sheet visible={!!txn} onClose={onClose}>
       {txn && (
-        <>
-          <Text style={s.kicker}>CHANGE TAG</Text>
-          <Text style={s.amount}>{rupees(txn.amount)}</Text>
-          <Text style={s.merchant}>{txn.merchant}{txn.share != null && txn.share < txn.amount ? ` · your share ${rupees(txn.share)}` : ''}</Text>
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
+          <View style={s.head}><Cap style={{ flex: 1 }}>Change tag</Cap><IconBtn icon={X} label="Close" onPress={onClose} /></View>
+          <Text style={s.amountSm}>{rupees(txn.amount)}</Text>
+          <Text style={s.sub}>{txn.merchant}{txn.share != null && txn.share < txn.amount ? ` · your share ${rupees(txn.share)}` : ''}</Text>
+          <Rule style={{ marginVertical: 8 }} />
+          <Cap style={s.label}>Paid from</Cap>
           <AccountRow accounts={accounts} value={account} onChange={setAccount} />
           <NoteField key={txn.id} value={note} onChange={setNote} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
-            <Text style={[s.merchant, { marginTop: 0 }]}>Money back (refund) ₹</Text>
-            <TextInput value={refund} onChangeText={v => setRefund(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={th.faint} style={{ flex: 1, height: 38, borderRadius: 12, paddingHorizontal: 12, backgroundColor: th.fill, color: th.text, fontSize: 15, fontWeight: '700' }} />
+          <Cap style={s.label}>Money back (refund)</Cap>
+          <View style={s.refund}>
+            <Text style={s.rs}>₹</Text>
+            <TextInput value={refund} onChangeText={x => setRefund(x.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={th.faint} style={s.refundInput} accessibilityLabel="Refund amount" />
           </View>
-          <Pressable style={{ height: 10 }} />
-          <TagGrid compact maxHeight={280} selected={txn.tag} onPick={t => onPick(t, account, note, Math.min(txn.amount, Number(refund) || 0))} />
-        </>
+          <Cap style={s.label}>Category</Cap>
+          <TagGrid compact selected={txn.tag} onPick={x => onPick(x, account, note, Math.min(txn.amount, Number(refund) || 0))} />
+          <View style={{ height: 10 }} />
+        </ScrollView>
       )}
     </Sheet>
   );
@@ -103,21 +136,25 @@ export function AccountsSheet({ visible, accounts, onClose, onSave }: { visible:
   const s = useStyles(mk);
   return (
     <Sheet visible={visible} onClose={onClose}>
-      <Text style={s.kicker}>YOUR ACCOUNTS</Text>
-      <Text style={s.merchant}>Change a balance to re-base it from now, e.g. after salary lands.</Text>
+      <View style={s.head}><Cap style={{ flex: 1 }}>Your accounts</Cap><IconBtn icon={X} label="Close" onPress={onClose} /></View>
+      <Text style={s.sub}>Change a balance to re-base it from now, e.g. after salary lands.</Text>
       {visible && <AccountsEditor accounts={accounts} onSave={onSave} cta="Save" maxHeight={300} />}
     </Sheet>
   );
 }
 
 const mk = (t: Theme) => StyleSheet.create({
-  preset: { color: t.accent, fontSize: 12, fontWeight: '800', letterSpacing: 2, marginBottom: 4 },
-  catRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 46, paddingHorizontal: 14, borderRadius: 12, backgroundColor: t.fill, borderWidth: 1, borderColor: t.line, marginBottom: 8 },
-  catKey: { color: t.dim, fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
-  catVal: { color: t.text, fontSize: 14.5, fontWeight: '700' },
-  kicker: { color: t.dim, fontSize: 12, fontWeight: '800', letterSpacing: 2, textAlign: 'center' },
-  amount: { color: t.text, fontSize: 52, fontWeight: '800', letterSpacing: -1.5, textAlign: 'center', marginVertical: 8, fontVariant: ['tabular-nums'] },
-  merchant: { color: t.dim, fontSize: 14, fontWeight: '600', textAlign: 'center', marginBottom: 14 },
-  next: { marginTop: 12, height: 54, borderRadius: 10, backgroundColor: t.btn, alignItems: 'center', justifyContent: 'center' },
-  nextText: { color: t.onBtn, fontWeight: '800', fontSize: 16 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
+  preset: { color: t.text, fontWeight: '700', fontSize: 15, marginTop: 2 },
+  big: { alignItems: 'center', justifyContent: 'center', paddingVertical: 14 },
+  amount: { color: t.text, fontFamily: mono, fontSize: 54, fontWeight: '600', letterSpacing: -1.5 },
+  amountRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', minHeight: 48, paddingVertical: 2 },
+  amountSm: { color: t.text, fontFamily: mono, fontSize: 28, fontWeight: '600', letterSpacing: -0.5 },
+  edit: { color: t.link, fontFamily: mono, fontWeight: '700', fontSize: 12.5, letterSpacing: 1.6, textTransform: 'uppercase' },
+  label: { marginTop: 14, marginBottom: 6 },
+  input: { minHeight: 52, borderBottomWidth: 1.5, borderBottomColor: t.line2, color: t.text, paddingHorizontal: 2, fontSize: 17, fontWeight: '600' },
+  sub: { color: t.dim, fontSize: 14, fontWeight: '500', marginBottom: 6 },
+  refund: { flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: 1.5, borderBottomColor: t.line2, minHeight: 48 },
+  rs: { color: t.dim, fontFamily: mono, fontSize: 16, fontWeight: '700' },
+  refundInput: { flex: 1, color: t.text, fontFamily: mono, fontSize: 16, fontWeight: '600' },
 });

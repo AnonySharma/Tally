@@ -10,9 +10,10 @@ import {
 
 export type Cat = { id: string; label: string; icon: string; color: string };
 export type Hint = { contains: string; tag: string };
-export type Section = { id: string; name: string; tags: string[] };
+/** `other` is the id of this section's catch-all category ("Other"). `null` means the user removed it; `undefined` means not migrated yet. */
+export type Section = { id: string; name: string; tags: string[]; other?: string | null };
 export type Review = { on: boolean; hour: number; minute: number; takeover: boolean; doneDay: string };
-export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean; /** Monthly limit per category id, in rupees. */ budgets: Record<string, number>; /** Ask for fingerprint / PIN when opening the app. */ lock: boolean; /** Fixed monthly payments (rent, EMI) added automatically. */ recurring: Recurring[]; /** Category a group's payments default to (learned from the last one). */ groupTags: Record<string, string> };
+export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean; /** Monthly limit per category id, in rupees. */ budgets: Record<string, number>; /** Ask for fingerprint / PIN when opening the app. */ lock: boolean; /** Fixed monthly payments (rent, EMI) added automatically. */ recurring: Recurring[]; /** Monthly limit per section id, in rupees: all its categories together. */ sectionBudgets: Record<string, number> };
 export type Recurring = { id: string; name: string; amount: number; tag: string; account: string | null; /** Day of month, 1-28. */ day: number; /** 'YYYY-MM' it last posted. */ last: string };
 
 /** Icon keys are what the NotebookLM prompt is allowed to return. */
@@ -474,24 +475,48 @@ export const DEFAULT_SECTIONS: Section[] = [
   ]
  }
 ];
+
+export const OTHER_COLOR = '#9ca3af';
+export const otherLabel = (sectionName: string) => `Other · ${sectionName}`;
+/** Is `tagId` the catch-all of `sec`? */
+export const isOther = (sec: Section | undefined, tagId: string) => !!sec && sec.other === tagId;
+
+/** Gives every section its own catch-all category. The Other that already sits in a section is kept; the rest are created. */
+export function withOthers(tags: Cat[], sections: Section[]): { tags: Cat[]; sections: Section[] } {
+  const out = [...tags];
+  const next = sections.map((sec) => {
+    if (sec.other !== undefined) return sec;
+    if (sec.tags.includes('Other') && out.some((t) => t.id === 'Other')) return { ...sec, other: 'Other' };
+    const label = otherLabel(sec.name);
+    let id = label, n = 2;
+    while (out.some((t) => t.id === id)) id = `${label} ${n++}`;
+    out.push({ id, label: id, icon: 'dots', color: OTHER_COLOR });
+    return { ...sec, tags: [...sec.tags, id], other: id };
+  });
+  return { tags: out, sections: next };
+}
 export const DEFAULT_REVIEW: Review = { on: false, hour: 22, minute: 30, takeover: true, doneDay: '' };
-export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {}, lock: false, recurring: [], groupTags: {} };
+export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {}, lock: false, recurring: [], sectionBudgets: {} };
 
 export function parseConfig(json: string): Config {
   let c: Partial<Config> = {};
   try { c = JSON.parse(json); } catch {}
   const fresh = !c.tags?.length;
+  const { tags, sections } = withOthers(fresh ? DEFAULT_TAGS : c.tags!, fresh ? DEFAULT_SECTIONS : c.sections ?? []);
+  const money = (m: unknown): Record<string, number> => {
+    const out: Record<string, number> = {};
+    if (m && typeof m === 'object') for (const [k, v] of Object.entries(m)) if (typeof v === 'number' && v > 0) out[k] = v;
+    return out;
+  };
   return {
-    tags: fresh ? DEFAULT_TAGS : c.tags!,
-    sections: fresh ? DEFAULT_SECTIONS : c.sections ?? [],
+    tags, sections,
     groups: c.groups ?? [], hints: c.hints ?? [],
     review: { ...DEFAULT_REVIEW, ...(c.review ?? {}) },
     theme: c.theme === 'light' || c.theme === 'auto' ? c.theme : 'dark',
     // Anyone with saved data from before the intro existed has already learned the app.
     introSeen: c.introSeen ?? !fresh,
-    budgets: c.budgets && typeof c.budgets === 'object' ? c.budgets : {},
+    budgets: money(c.budgets), sectionBudgets: money(c.sectionBudgets),
     lock: c.lock === true, recurring: Array.isArray(c.recurring) ? c.recurring : [],
-    groupTags: c.groupTags && typeof c.groupTags === 'object' ? c.groupTags : {},
   };
 }
 
