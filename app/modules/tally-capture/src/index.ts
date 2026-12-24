@@ -1,0 +1,68 @@
+import { requireNativeModule } from 'expo-modules-core';
+
+export type Txn = {
+  id: string;
+  amount: number;
+  merchant: string;
+  app: string;
+  ts: number;
+  source: 'notif' | 'manual';
+  tag: string | null;
+  /** Account id that paid (null until classified). */
+  account: string | null;
+  /** My part of the bill. Equals `amount` unless it was a group bill. */
+  share?: number;
+  /** Group name for a group bill (optional). */
+  group?: string | null;
+  note?: string | null;
+  ref?: string;
+};
+
+export type Account = { id: string; name: string; kind: 'bank' | 'cash'; base: number; asOf: number };
+
+interface TallyNative {
+  list(): string;
+  classify(id: string, tag: string, account: string | null, share: number, group: string | null, note: string | null): boolean;
+  addManual(amount: number, tag: string, merchant: string, account: string | null, share: number, group: string | null, note: string | null): string;
+  config(): string;
+  saveConfig(json: string): void;
+  accounts(): string;
+  saveAccounts(json: string): void;
+  refresh(): void;
+  hasAccess(): boolean;
+  openAccessSettings(): void;
+  openAppInfo(): void;
+  scheduleReview(on: boolean, hour: number, minute: number, takeover: boolean): void;
+  canOverlay(): boolean;
+  canFullScreen(): boolean;
+  openOverlaySettings(): void;
+  openFullScreenSettings(): void;
+  lockScreen(on: boolean): void;
+  saveToDownloads(name: string, content: string, mime: string): string;
+  addListener(event: 'changed', cb: () => void): { remove(): void };
+}
+
+const native = requireNativeModule<TallyNative>('TallyCapture');
+
+export const listTxns = (): Txn[] => JSON.parse(native.list());
+export type Extra = { group?: string | null; note?: string | null };
+export const classify = (id: string, tag: string, account: string | null, share: number, x: Extra = {}) =>
+  native.classify(id, tag, account, share, x.group ?? null, x.note ?? null);
+export const addManual = (amount: number, tag: string, account: string | null, share: number, x: Extra = {}, merchant = 'Cash / manual') =>
+  native.addManual(amount, tag, merchant, account, share, x.group ?? null, x.note ?? null);
+export const loadConfig = (): string => native.config();
+export const saveConfig = (json: string) => native.saveConfig(json);
+export const listAccounts = (): Account[] => JSON.parse(native.accounts());
+export const saveAccounts = (a: Account[]) => native.saveAccounts(JSON.stringify(a));
+export const refresh = () => native.refresh();
+export const hasAccess = () => native.hasAccess();
+export const openAccessSettings = () => native.openAccessSettings();
+export const openAppInfo = () => native.openAppInfo();
+export const onChanged = (cb: () => void) => native.addListener('changed', cb);
+export const scheduleReview = (on: boolean, hour: number, minute: number, takeover: boolean) => native.scheduleReview(on, hour, minute, takeover);
+export const canOverlay = () => native.canOverlay();
+export const canFullScreen = () => native.canFullScreen();
+export const openOverlaySettings = () => native.openOverlaySettings();
+export const openFullScreenSettings = () => native.openFullScreenSettings();
+export const lockScreen = (on: boolean) => native.lockScreen(on);
+export const saveToDownloads = (name: string, content: string, mime: string) => native.saveToDownloads(name, content, mime);

@@ -1,0 +1,31 @@
+import type { Account, Txn } from '../modules/tally-capture/src';
+
+/** Base balance minus every payment made from the account since the balance was set. (Credits aren't tracked: re-set the balance after salary.) */
+export const balanceOf = (a: Account, txns: Txn[]) =>
+  a.base - txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + t.amount, 0);
+
+/** Pre-select the account last used for this payment app; one account → always that one. */
+export function guessAccount(app: string, txns: Txn[], accounts: Account[]): string | null {
+  if (accounts.length === 1) return accounts[0].id;
+  const last = txns.filter(t => t.app === app && t.account).sort((a, b) => b.ts - a.ts)[0];
+  return last && accounts.some(a => a.id === last.account) ? last.account : null;
+}
+
+export const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const BRANDS: [RegExp, string][] = [
+  [/hdfc/i, '#3b82f6'], [/icici/i, '#f97316'], [/\bsbi\b|state bank/i, '#38bdf8'], [/axis/i, '#e11d74'], [/kotak/i, '#ef4444'],
+  [/union/i, '#f87171'], [/pnb|punjab/i, '#a855f7'], [/baroda|bob/i, '#fb923c'], [/idfc/i, '#dc2626'], [/yes/i, '#2563eb'],
+  [/indusind/i, '#be123c'], [/canara/i, '#fbbf24'], [/federal/i, '#22d3ee'], [/\bau\b/i, '#f59e0b'], [/amex|american/i, '#60a5fa'],
+];
+const FALLBACK = ['#34d399', '#a78bfa', '#2dd4bf', '#f472b6', '#fbbf24', '#60a5fa'];
+/** A recognisable colour + monogram per bank, so accounts are told apart at a glance. */
+export function bankStyle(name: string, kind: 'bank' | 'cash'): { color: string; mono: string } {
+  if (kind === 'cash') return { color: '#34d399', mono: '₹' };
+  const hit = BRANDS.find(([re]) => re.test(name));
+  const h = [...name].reduce((n, c) => n + c.charCodeAt(0), 0);
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const mono = (words.length > 1 ? words[0][0] + words[1][0] : name.trim().slice(0, 2)).toUpperCase() || '?';
+  return { color: hit ? hit[1] : FALLBACK[h % FALLBACK.length], mono };
+}
+export const BANKS = ['HDFC', 'ICICI', 'SBI', 'Axis', 'Kotak', 'Union Bank', 'PNB', 'Bank of Baroda', 'IDFC First', 'Yes Bank', 'IndusInd', 'Canara', 'Federal', 'AU Bank'];

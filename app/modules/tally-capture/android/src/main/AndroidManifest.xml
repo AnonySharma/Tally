@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <application>
+    <!-- Receives every posted notification once the user grants notification access. Parsing is on-device only. -->
+    <service
+      android:name="expo.modules.tallycapture.TallyListener"
+      android:exported="true"
+      android:label="Tally"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+    <!-- Nightly check alarm + re-arm after reboot/update. -->
+    <receiver android:name="expo.modules.tallycapture.ReviewReceiver" android:exported="false" />
+    <receiver android:name="expo.modules.tallycapture.BootReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+    <!-- Lets the nightly check appear over the lock screen. JS turns this off again outside the check. -->
+    <activity android:name="app.tally.spends.MainActivity" android:showWhenLocked="true" android:turnScreenOn="true" tools:node="merge" />
+  </application>
+</manifest>

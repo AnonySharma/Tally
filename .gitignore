@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+*.apk
+*.aab
+.DS_Store
+app/android/build/
+app/android/.gradle/
+app/android/app/build/
+app/android/app/.cxx/
+app/modules/*/android/build/
+app/android/local.properties
+app/android/*.keystore
+*.jks
