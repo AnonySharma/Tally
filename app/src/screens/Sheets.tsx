@@ -11,7 +11,8 @@ import { AccountsEditor } from '../components/AccountsEditor';
 import { guessAccount } from '../accounts';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { rupees } from '../format';
-import { learnedTag, suggestFor, useConfig } from '../config';
+import { suggestion, useConfig } from '../config';
+import { AskEvery } from '../components/AskEvery';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Btn, Cap, IconBtn, Rule, Text, TextInput } from '../ui';
 
@@ -51,7 +52,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   }, [visible, preset]);
   const amount = parseFloat(v) || 0;
   const name = title.trim();
-  const suggest = useMemo(() => (name.length > 1 ? learnedTag(history, name) ?? suggestFor(config, name) : null), [name, history, config]);
+  const suggest = useMemo(() => (name.length > 1 ? suggestion(config, history, name) : null), [name, history, config]);
   const missing = !tag ? 'Pick a category' : !account ? 'Pick an account' : null;
   const save = (share: number, grp?: string | null, people?: number | null) => {
     // An equal split remembers its head-count, for that group and as the last one used.
@@ -113,7 +114,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
             <NoteField value={note} onChange={setNote} />
             <Cap style={s.label}>Paid from</Cap>
             <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
-            <Cap style={s.label}>Category{suggest ? '  ✦ remembered' : ''}</Cap>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}><Cap style={s.label}>Category{suggest ? '  ✦ remembered' : ''}</Cap>{name.length > 1 && <AskEvery merchant={name} />}</View>
             <TagGrid compact maxHeight={236} selected={tag || null} suggest={suggest} tab={tab} onTab={setTab} onPick={setTag} />
           </ScrollView>
           <Rule style={{ marginVertical: 6 }} />

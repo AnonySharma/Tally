@@ -4,7 +4,8 @@ import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Plus } from 'lucide-react-native';
 import { NoteField } from '../components/NoteField';
-import { learnedTag, suggestFor, useConfig } from '../config';
+import { suggestion, useConfig } from '../config';
+import { AskEvery } from '../components/AskEvery';
 import { TagGrid } from '../components/TagGrid';
 import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
@@ -66,7 +67,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
   const [tag, setTag] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const { config, setConfig } = useConfig();
-  const suggest = learnedTag(history, t.merchant) ?? suggestFor(config, t.merchant);
+  const suggest = suggestion(config, history, t.merchant);
 
   const pick = (id: string) => {
     if (!account) return Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
@@ -95,7 +96,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
           <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
           <View style={{ height: 8 }} />
           <GroupToggle value={group} onChange={setGroup} />
-          <Cap style={[s.label, { marginTop: 12 }]}>What was it for?</Cap>
+          <View style={s.askRow}><Cap style={[s.label, { marginTop: 12, marginBottom: 0 }]}>What was it for?</Cap><AskEvery merchant={t.merchant} /></View>
           <TagGrid onPick={pick} disabled={!account} suggest={suggest} maxHeight={250} />
         </>
       )}
@@ -118,4 +119,5 @@ const mk = (t: Theme) => StyleSheet.create({
   countText: { color: t.onDanger, fontWeight: '700', fontFamily: mono, fontSize: 12, letterSpacing: 1.2 },
   hero: { flex: 1, justifyContent: 'center', minHeight: 120 },
   label: { marginBottom: 6 },
+  askRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 6 },
 });
