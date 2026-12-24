@@ -18,9 +18,9 @@ export function BalanceCards({ accounts, txns, onUpdate, showTotal = true }: Pro
   return (
     <View>
       {showTotal && accounts.length > 1 && (
-        <View style={s.total}><Text style={s.totalLabel}>TOTAL ACROSS {accounts.length} ACCOUNTS</Text><Text style={s.totalAmt}>{rupees(total)}</Text></View>
+        <View style={s.total}><Text style={s.totalLabel}>ACCOUNTS</Text><View style={s.totalRow}><Text style={s.totalSub}>{accounts.length} total</Text><Text style={s.totalAmt}>{rupees(total)}</Text></View></View>
       )}
-      <View style={{ gap: 10 }}>
+      <View>
         {accounts.map((a, i) => <Card key={a.id} a={a} i={i} bal={balanceOf(a, txns)} onUpdate={onUpdate} />)}
       </View>
     </View>
@@ -30,8 +30,7 @@ export function BalanceCards({ accounts, txns, onUpdate, showTotal = true }: Pro
 function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onUpdate: Props['onUpdate'] }) {
   const s = useStyles(mk);
   const t = useTheme();
-  const { color } = bankStyle(a.name, a.kind);
-  const [editing, setEditing] = useState(false);
+    const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const open = () => { setText(String(Math.round(bal * 100) / 100)); setEditing(true); };
   const save = () => {
@@ -41,8 +40,8 @@ function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onU
   };
   return (
     <Animated.View entering={FadeIn.duration(180)}>
-      <View style={[s.card, { borderLeftColor: color }]}>
-        <Badge name={a.name} kind={a.kind} size={42} />
+      <View style={s.card}>
+        <Badge name={a.name} kind={a.kind} size={36} />
         <View style={{ flex: 1 }}>
           <Text style={s.name} numberOfLines={1}>{a.name}</Text>
           <Text style={s.kind}>{a.kind === 'cash' ? 'Cash in hand' : 'Bank account'}</Text>
@@ -66,15 +65,17 @@ function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onU
 }
 
 const mk = (t: Theme) => StyleSheet.create({
-  total: { marginBottom: 12 },
-  totalLabel: { color: t.dim, fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
-  totalAmt: { color: t.text, fontSize: 30, fontFamily: mono, fontWeight: '700', letterSpacing: -1 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, height: 68, borderRadius: 14, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, borderLeftWidth: 3 },
-  name: { color: t.text, fontSize: 15.5, fontWeight: '700' },
-  kind: { color: t.dim, fontSize: 12, fontWeight: '600', marginTop: 1 },
+  total: { borderBottomWidth: 1, borderBottomColor: t.line2, paddingBottom: 8 },
+  totalLabel: { color: t.accent, fontSize: 11.5, fontFamily: mono, fontWeight: '700', letterSpacing: 2 },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 6 },
+  totalSub: { color: t.dim, fontSize: 12, fontFamily: mono },
+  totalAmt: { color: t.text, fontSize: 24, fontFamily: mono, fontWeight: '700', letterSpacing: -1 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 2, height: 60, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
+  name: { color: t.text, fontSize: 15, fontWeight: '700' },
+  kind: { color: t.dim, fontSize: 11.5, fontFamily: mono, marginTop: 1 },
   bal: { color: t.text, fontSize: 17, fontFamily: mono, fontWeight: '700', letterSpacing: -0.5, maxWidth: 130 },
-  ibtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
+  ibtn: { width: 32, height: 32, borderRadius: 6, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rs: { color: t.dim, fontSize: 18, fontWeight: '800' },
-  input: { minWidth: 70, maxWidth: 110, height: 40, borderRadius: 12, backgroundColor: t.fill, color: t.text, paddingHorizontal: 10, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  input: { minWidth: 70, maxWidth: 110, height: 40, borderRadius: 6, backgroundColor: t.fill, color: t.text, paddingHorizontal: 10, fontSize: 16, fontWeight: '700', fontFamily: mono },
 });

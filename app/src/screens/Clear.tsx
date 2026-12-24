@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BarChart3, Plus, Settings, Users, User, X } from 'lucide-react-native';
-import { Torn, PAPER, INK, INK2 } from '../components/Torn';
+import { Torn, receipt } from '../components/Torn';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { BalanceCards } from '../components/BalanceCards';
@@ -15,8 +15,12 @@ import { ago, rupees } from '../format';
 export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSettings, onInsights, onBalance }: { onSettings: () => void; onInsights: () => void; onBalance: (id: string, bal: number) => void; recent: Txn[]; txns: Txn[]; accounts: Account[]; onEdit: (t: Txn) => void; onAdd: (group?: string) => void; onAccounts: () => void }) {
   const s = useStyles(mk);
   const t = useTheme();
-  const { config } = useConfig();
+  const { config, addGroup } = useConfig();
   const [fab, setFab] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [draft, setDraft] = useState('');
+  const close = () => { setFab(false); setNaming(false); setDraft(''); };
+  const create = () => { const n = draft.trim(); if (!n) return setNaming(false); if (!config.groups.includes(n)) addGroup(n); close(); onAdd(n); };
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
   const todays = txns.filter(x => x.tag && x.ts >= d0.getTime());
   const todayCount = todays.length;
@@ -87,29 +91,39 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
       />
       {fab && (
         <Animated.View entering={FadeIn.duration(140)} style={StyleSheet.absoluteFill}>
-          <Pressable style={s.scrim} onPress={() => setFab(false)} accessibilityLabel="Close menu" />
+          <Pressable style={s.scrim} onPress={close} accessibilityLabel="Close menu" />
           <View style={s.dial} pointerEvents="box-none">
             <ScrollView style={{ maxHeight: 360, flexGrow: 0 }} contentContainerStyle={{ gap: 10, alignItems: 'flex-end' }} showsVerticalScrollIndicator={false}>
               {[...config.groups].reverse().map(g => (
-                <Pressable key={g} onPress={() => { setFab(false); onAdd(g); }} style={s.opt} accessibilityLabel={`Add a ${g} payment`}>
+                <Pressable key={g} onPress={() => { close(); onAdd(g); }} style={s.opt} accessibilityLabel={`Add a ${g} payment`}>
                   <Text style={s.optText}>{g}</Text><View style={s.optIcon}><Users size={17} color={t.onAccent} /></View>
                 </Pressable>
               ))}
             </ScrollView>
-            <Pressable onPress={() => { setFab(false); onAdd(); }} style={s.opt} accessibilityLabel="Add a payment just for me">
+            {naming ? (
+              <View style={s.opt}>
+                <TextInput value={draft} onChangeText={setDraft} autoFocus placeholder="Group name" placeholderTextColor={t.faint} maxLength={24} returnKeyType="done" onSubmitEditing={create} style={s.optInput} />
+                <Pressable onPress={create} style={s.optIcon} accessibilityLabel="Create group"><Plus size={20} color={t.onAccent} strokeWidth={2.6} /></Pressable>
+              </View>
+            ) : (
+              <Pressable onPress={() => setNaming(true)} style={s.opt} accessibilityLabel="Create a new group">
+                <Text style={[s.optText, { color: t.mid }]}>New group</Text><View style={[s.optIcon, s.optGhost]}><Plus size={18} color={t.accent} strokeWidth={2.4} /></View>
+              </Pressable>
+            )}
+            <Pressable onPress={() => { close(); onAdd(); }} style={s.opt} accessibilityLabel="Add a payment just for me">
               <Text style={s.optText}>Just me</Text><View style={s.optIcon}><User size={17} color={t.onAccent} /></View>
             </Pressable>
           </View>
         </Animated.View>
       )}
-      <Pressable onPress={() => (config.groups.length ? setFab(f => !f) : onAdd())} accessibilityLabel={fab ? 'Close menu' : 'Add a payment'} style={s.fab}>
+      <Pressable onPress={() => (fab ? close() : setFab(true))} accessibilityLabel={fab ? 'Close menu' : 'Add a payment'} style={s.fab}>
         <View style={s.fabIn}>{fab ? <X size={26} color={t.onAccent} strokeWidth={2.4} /> : <Plus size={28} color={t.onAccent} strokeWidth={2.4} />}</View>
       </Pressable>
     </View>
   );
 }
 
-const mk = (t: Theme) => StyleSheet.create({
+const mk = (t: Theme, R = receipt(t)) => StyleSheet.create({
   bud: { alignSelf: 'stretch', marginTop: 18, padding: 16, borderRadius: 20, backgroundColor: t.card, borderWidth: 1, borderColor: t.line },
   budTitle: { color: t.dim, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4 },
   budTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
@@ -125,26 +139,28 @@ const mk = (t: Theme) => StyleSheet.create({
   receiptWrap: { alignSelf: 'stretch', marginTop: 20 },
   paper: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 10 },
   rHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  rBrand: { color: INK, fontFamily: mono, fontWeight: '800', fontSize: 15, letterSpacing: 4 },
-  rDate: { color: INK2, fontFamily: mono, fontSize: 12 },
-  rule: { color: INK2, fontFamily: mono, fontSize: 12, marginVertical: 6, opacity: 0.6 },
-  rEmpty: { color: INK2, fontFamily: mono, fontSize: 13, paddingVertical: 10, textAlign: 'center' },
+  rBrand: { color: R.ink, fontFamily: mono, fontWeight: '800', fontSize: 15, letterSpacing: 4 },
+  rDate: { color: R.ink2, fontFamily: mono, fontSize: 12 },
+  rule: { color: R.ink2, fontFamily: mono, fontSize: 12, marginVertical: 6, opacity: 0.6 },
+  rEmpty: { color: R.ink2, fontFamily: mono, fontSize: 13, paddingVertical: 10, textAlign: 'center' },
   rLine: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
-  rName: { color: INK, fontFamily: mono, fontSize: 13.5, maxWidth: '50%' },
-  rLead: { flex: 1, color: INK2, fontFamily: mono, fontSize: 13, marginHorizontal: 4, opacity: 0.55, overflow: 'hidden' },
-  rAmt: { color: INK, fontFamily: mono, fontSize: 14, fontWeight: '700' },
-  rMore: { color: INK2, fontFamily: mono, fontSize: 12, paddingTop: 2 },
+  rName: { color: R.ink, fontFamily: mono, fontSize: 13.5, maxWidth: '50%' },
+  rLead: { flex: 1, color: R.ink2, fontFamily: mono, fontSize: 13, marginHorizontal: 4, opacity: 0.55, overflow: 'hidden' },
+  rAmt: { color: R.ink, fontFamily: mono, fontSize: 14, fontWeight: '700' },
+  rMore: { color: R.ink2, fontFamily: mono, fontSize: 12, paddingTop: 2 },
   dbl: { marginTop: 8, marginBottom: 6, gap: 2 },
-  dblLine: { height: 1, backgroundColor: INK2, opacity: 0.7 },
-  rTotal: { color: INK, fontFamily: mono, fontSize: 15, fontWeight: '800', letterSpacing: 2 },
+  dblLine: { height: 1, backgroundColor: R.ink2, opacity: 0.7 },
+  rTotal: { color: R.ink, fontFamily: mono, fontSize: 15, fontWeight: '800', letterSpacing: 2 },
   rTotalAmt: { fontSize: 24, fontWeight: '800' },
   rStatus: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6 },
-  rStatusText: { color: INK2, fontFamily: mono, fontSize: 11.5 },
+  rStatusText: { color: R.ink2, fontFamily: mono, fontSize: 11.5 },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: t.scrim },
   dial: { position: 'absolute', right: 22, bottom: 102, alignItems: 'flex-end', gap: 10 },
   opt: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   optText: { color: t.text, fontSize: 14.5, fontWeight: '700', backgroundColor: t.sheet, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: t.line2, overflow: 'hidden' },
-  optIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
+  optGhost: { backgroundColor: t.sheet, borderWidth: 1.5, borderColor: t.accent },
+  optInput: { width: 170, height: 44, borderRadius: 10, backgroundColor: t.sheet, borderWidth: 1, borderColor: t.accent, color: t.text, paddingHorizontal: 12, fontSize: 15, fontWeight: '700' },
+  optIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   today: { alignSelf: 'stretch', marginTop: 22, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: t.line },
   kicker: { color: t.dim, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
   todayAmt: { color: t.text, fontSize: 44, fontFamily: mono, fontWeight: '700', letterSpacing: -1.5, marginTop: 6 },
@@ -164,5 +180,5 @@ const mk = (t: Theme) => StyleSheet.create({
   meta: { color: t.dim, fontSize: 12.5, marginTop: 1 },
   amt: { color: t.text, fontSize: 15, fontWeight: '700', fontFamily: mono },
   fab: { position: 'absolute', right: 22, bottom: 26 },
-  fabIn: { width: 60, height: 60, borderRadius: 18, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
+  fabIn: { width: 60, height: 60, borderRadius: 30, backgroundColor: t.accent, elevation: 8, shadowColor: '#000', alignItems: 'center', justifyContent: 'center' },
 });

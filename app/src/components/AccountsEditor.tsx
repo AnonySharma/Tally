@@ -17,8 +17,8 @@ export const starterAccounts = (): Account[] => [];
 export function Badge({ name, kind, size = 44 }: { name: string; kind: 'bank' | 'cash'; size?: number }) {
   const b = bankStyle(name, kind);
   return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.34, backgroundColor: b.color + '26', borderWidth: 1.5, borderColor: b.color + '66', alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: b.color, fontWeight: '900', fontSize: size * 0.36, letterSpacing: -0.5 }}>{b.mono}</Text>
+    <View style={{ width: size, height: size, borderRadius: size * 0.22, backgroundColor: b.color + '26', borderWidth: 1, borderColor: b.color + '66', alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: b.color, fontWeight: '800', fontSize: size * 0.34, letterSpacing: -0.5, fontFamily: 'monospace' }}>{b.mono}</Text>
     </View>
   );
 }

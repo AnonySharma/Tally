@@ -31,4 +31,5 @@ The phone must be awake and unlocked for adb installs and screenshots.
 ## Gotchas
 - Sideloaded APKs hit Android's "Restricted setting" for notification access: App info -> menu -> Allow restricted settings.
 - After a Kotlin change always run the Gradle build; a failed build leaves the old APK and `adb install` will happily install it.
+- Icons: after `tools/make_icons.py`, run `python3 tools/sync_android_icons.py`, because the prebuild is committed and assets alone never reach the APK.
 - Drag lists (`DragList.tsx`) use fixed row heights.

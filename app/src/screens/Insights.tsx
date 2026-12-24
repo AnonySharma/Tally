@@ -8,7 +8,7 @@ import { compute, subscriptions, type Period } from '../insights';
 import { rupees } from '../format';
 import { Badge } from '../components/AccountsEditor';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
-import { PAPER, INK, INK2 } from '../components/Torn';
+import { Torn, receipt } from '../components/Torn';
 import { Donut, Legend, type Slice } from '../components/Donut';
 import { bankStyle } from '../accounts';
 
@@ -56,9 +56,9 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
             <Text style={s.big} adjustsFontSizeToFit numberOfLines={1}>{rupees(d.spent)}</Text>
             <View style={s.heroRow}>
               {delta != null && (
-                <View style={[s.pill, { backgroundColor: (delta > 0 ? '#b3402f' : '#2f7a4d') + '1f' }]}>
-                  {delta > 0 ? <ArrowUpRight size={14} color="#b3402f" /> : <ArrowDownRight size={14} color="#2f7a4d" />}
-                  <Text style={[s.pillText, { color: delta > 0 ? '#b3402f' : '#2f7a4d' }]}>{Math.abs(Math.round(delta))}% vs {period === 'month' ? 'last month' : 'prior 30 days'}</Text>
+                <View style={[s.pill, { backgroundColor: (delta > 0 ? t.danger : t.ok) + '1f' }]}>
+                  {delta > 0 ? <ArrowUpRight size={14} color={t.danger} /> : <ArrowDownRight size={14} color={t.ok} />}
+                  <Text style={[s.pillText, { color: delta > 0 ? t.danger : t.ok }]}>{Math.abs(Math.round(delta))}% vs {period === 'month' ? 'last month' : 'prior 30 days'}</Text>
                 </View>
               )}
               <Text style={s.heroSub}>{d.count} payments · {rupees(d.perDay)}/day</Text>
@@ -169,7 +169,7 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
   );
 }
 
-const mk = (t: Theme) => StyleSheet.create({
+const mk = (t: Theme, R = receipt(t)) => StyleSheet.create({
   wrap: { flex: 1, paddingHorizontal: 18 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, paddingBottom: 14 },
   back: { width: 40, height: 40, borderRadius: 8, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
@@ -179,13 +179,13 @@ const mk = (t: Theme) => StyleSheet.create({
   segOn: { backgroundColor: t.btn },
   segText: { color: t.dim, fontWeight: '800', fontSize: 13 },
   heroWrap: { borderRadius: 4 },
-  hero: { borderRadius: 4, padding: 20, backgroundColor: PAPER },
-  kicker: { color: INK2, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 3 },
-  big: { color: INK, fontSize: 48, fontWeight: '800', letterSpacing: -2, marginVertical: 4, fontFamily: mono },
+  hero: { borderRadius: 4, padding: 20, backgroundColor: R.paper },
+  kicker: { color: R.ink2, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 3 },
+  big: { color: R.ink, fontSize: 48, fontWeight: '800', letterSpacing: -2, marginVertical: 4, fontFamily: mono },
   heroRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 26, borderRadius: 13 },
   pillText: { fontSize: 12.5, fontWeight: '800' },
-  heroSub: { color: INK2, fontFamily: mono, fontSize: 13.5, fontWeight: '600' },
+  heroSub: { color: R.ink2, fontFamily: mono, fontSize: 13.5, fontWeight: '600' },
   toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingHorizontal: 4 },
   toggleText: { color: t.dim, fontSize: 13, fontWeight: '600', flex: 1, paddingRight: 10 },
   empty: { marginTop: 30, alignItems: 'center' },

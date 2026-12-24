@@ -10,7 +10,7 @@ import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { guessAccount } from '../accounts';
-import { Torn, INK, INK2 } from '../components/Torn';
+import { Torn, receipt } from '../components/Torn';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 
@@ -83,7 +83,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
   );
 }
 
-const mk = (t: Theme) => StyleSheet.create({
+const mk = (t: Theme, R = receipt(t)) => StyleSheet.create({
   wrap: { flex: 1, paddingHorizontal: 18, paddingBottom: 14 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10 },
   brand: { color: t.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
@@ -92,9 +92,9 @@ const mk = (t: Theme) => StyleSheet.create({
   add: { width: 46, height: 46, borderRadius: 10, backgroundColor: t.fill, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
   hero: { flex: 1, justifyContent: 'center', minHeight: 120 },
   card: { alignItems: 'center', paddingVertical: 20, paddingHorizontal: 20, paddingBottom: 22 },
-  kicker: { color: INK2, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 4 },
-  amount: { color: INK, fontSize: 56, fontWeight: '800', letterSpacing: -2, marginVertical: 2, maxWidth: '100%', fontFamily: mono },
-  merchant: { color: INK, fontSize: 18, fontFamily: mono, fontWeight: '700', textAlign: 'center' },
-  meta: { color: INK2, fontSize: 12.5, fontFamily: mono, marginTop: 4 },
+  kicker: { color: R.ink2, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 4 },
+  amount: { color: R.ink, fontSize: 56, fontWeight: '800', letterSpacing: -2, marginVertical: 2, maxWidth: '100%', fontFamily: mono },
+  merchant: { color: R.ink, fontSize: 18, fontFamily: mono, fontWeight: '700', textAlign: 'center' },
+  meta: { color: R.ink2, fontSize: 12.5, fontFamily: mono, marginTop: 4 },
   label: { color: t.dim, fontSize: 13, fontWeight: '700', marginBottom: 6, marginLeft: 4 },
 });
