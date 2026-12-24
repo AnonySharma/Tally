@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Keyboard, Modal, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AppState, Keyboard, Modal, Pressable, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 type ViewRef = React.ComponentRef<typeof View>;
 import { Text, TextInput } from '../ui';
-import Animated, { FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Check, Eye, EyeOff, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
@@ -135,6 +135,7 @@ const shade = (hex: string, k: number) => {
 };
 const faces = (name: string, kind: Account['kind']) => { const c = bankStyle(name, kind).color; return [shade(c, 0.38), shade(c, 0.68)] as const; };
 const PEEK = 40;
+const STRIP = PEEK + 14;
 const SOFT = 'rgba(255,255,255,0.72)';
 
 /** What an account shows on its card: money held, or this cycle's spend for a credit card. */
@@ -147,8 +148,16 @@ const kindLabel = (a: Account) => (a.kind === 'cash' ? 'CASH' : isCard(a) ? 'CRE
  */
 function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account[]; txns: Txn[]; shownOf: (id: string) => boolean; onEye: (id: string) => void; onUpdate: Props['onUpdate'] }) {
   const s = useStyles(mk);
-  const [open, setOpen] = useState<string | null>(null);
-  const opened = accounts.find(a => a.id === open);
+  const [open, setOpen] = useState<{ id: string; x: number; y: number; w: number } | null>(null);
+  const strips = useRef<Record<string, ViewRef | null>>({});
+  const opened = accounts.find(a => a.id === open?.id);
+  // The card comes out where its strip is, so note the strip's place on screen before opening.
+  const lift = (id: string) => {
+    Haptics.selectionAsync().catch(() => {});
+    const el = strips.current[id];
+    if (el) el.measureInWindow((x, y, w) => setOpen({ id, x, y, w }));
+    else setOpen({ id, x: 16, y: 0, w: 0 });
+  };
   return (
     <View style={s.stack}>
       {accounts.map((a, i) => {
@@ -156,7 +165,7 @@ function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account
         const Icon = iconOf(a);
         const last = i === accounts.length - 1;
         return (
-          <Pressable key={a.id} onPress={() => { Haptics.selectionAsync().catch(() => {}); setOpen(a.id); }} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`}
+          <Pressable key={a.id} ref={el => { strips.current[a.id] = el; }} collapsable={false} onPress={() => lift(a.id)} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`}
             style={[s.strip, { zIndex: i }, last && s.stripLast]}>
             <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
             <View style={s.stripRow}>
@@ -167,33 +176,49 @@ function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account
           </Pressable>
         );
       })}
-      {opened && <Popup onClose={() => setOpen(null)}><Face a={opened} bal={figureOf(opened, txns)} shown={shownOf(opened.id)} onEye={() => onEye(opened.id)} onUpdate={onUpdate} /></Popup>}
+      {opened && open && <Popup at={open} onClose={() => setOpen(null)}><Face a={opened} bal={figureOf(opened, txns)} shown={shownOf(opened.id)} onEye={() => onEye(opened.id)} onUpdate={onUpdate} /></Popup>}
     </View>
   );
 }
 
-/** A card lifted out of the wallet: the backdrop fades in while the card rises and grows into place. Closing plays it backwards. */
-function Popup({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+/**
+ * A card lifted out of the wallet, right where its strip was: the backdrop fades in while the card grows out of the strip's place.
+ * It slides up only as far as needed to stay on screen, and clear of the keyboard while a balance is being typed.
+ */
+function Popup({ at, onClose, children }: { at: { x: number; y: number; w: number }; onClose: () => void; children: React.ReactNode }) {
   const s = useStyles(mk);
+  const { height: screen } = useWindowDimensions();
   const p = useSharedValue(0);
   const closing = useRef(false);
-  useEffect(() => { p.value = withTiming(1, { duration: 240 }); }, [p]);
+  const [h, setH] = useState(150);
+  const [kb, setKb] = useState(0);
+  useEffect(() => { p.value = withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }); }, [p]);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', e => setKb(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
-    p.value = withTiming(0, { duration: 170 });
-    setTimeout(onClose, 170);
+    p.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.cubic) });
+    setTimeout(onClose, 240);
   };
+  const floor = screen - kb - (kb ? 12 : 56);
+  const y = Math.max(48, Math.min(at.y, floor - h));
   const back = useAnimatedStyle(() => ({ opacity: p.value }));
-  const card = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: interpolate(p.value, [0, 1], [40, 0]) }, { scale: interpolate(p.value, [0, 1], [0.92, 1]) }] }));
+  // The card starts as tall as its strip, sitting exactly on it, and unfolds downwards to full size; closing folds it back in.
+  const card = useAnimatedStyle(() => ({ top: interpolate(p.value, [0, 1], [at.y, y]), height: interpolate(p.value, [0, 1], [STRIP, h]), opacity: interpolate(p.value, [0, 0.2, 1], [0, 1, 1]) }));
   return (
     <Modal transparent animationType="none" statusBarTranslucent onRequestClose={close}>
       <View style={s.popWrap}>
         <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, back]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Close card" />
         </Animated.View>
-        <Animated.View style={[s.popCard, card]}>{children}</Animated.View>
+        <Animated.View style={[s.popCard, at.w ? { left: at.x, width: at.w } : { left: 16, right: 16 }, card]}>
+          <View style={s.popInner} onLayout={e => setH(e.nativeEvent.layout.height)}>{children}</View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -265,9 +290,10 @@ const mk = (t: Theme) => StyleSheet.create({
   safeSub: { color: t.dim, fontSize: 11.5, marginTop: 3 },
   stack: { marginTop: 10, marginBottom: 6 },
   strip: { height: PEEK + 14, marginBottom: -14, borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden', paddingHorizontal: 16, justifyContent: 'flex-start', paddingTop: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)' },
-  popWrap: { flex: 1, justifyContent: 'flex-start', paddingTop: '26%', paddingHorizontal: 20 },
+  popWrap: { flex: 1 },
   backdrop: { backgroundColor: 'rgba(0,0,0,0.62)' },
-  popCard: { shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 16 },
+  popInner: { position: 'absolute', top: 0, left: 0, right: 0 },
+  popCard: { position: 'absolute', borderRadius: 16, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 16 },
   stripLast: { marginBottom: 0, borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
   stripRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stripName: { flex: 1, color: 'rgba(255,255,255,0.92)', fontSize: 13.5, fontWeight: '700' },
