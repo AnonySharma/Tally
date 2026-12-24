@@ -30,7 +30,8 @@ export function SplitPanel({ amount, onDone, onBack }: { amount: number; onDone:
   const [draft, setDraft] = useState('');
   const equal = mode === 'equal';
   const share = equal ? round2(amount / n) : parseFloat(v) || 0;
-  const ok = share > 0 && share <= amount;
+  // Custom may be zero: someone else covers it all, and it waits under "Owed to you" until it is paid back.
+  const ok = equal ? share > 0 && share <= amount : v !== '' && share >= 0 && share <= amount;
   const step = (d: number) => { Haptics.selectionAsync().catch(() => {}); setN(x => clamp(x + d)); };
   const pickGroup = (g: string | null) => { setGroup(g); if (g && people[g]) setN(clamp(people[g])); };
   return (
@@ -42,7 +43,7 @@ export function SplitPanel({ amount, onDone, onBack }: { amount: number; onDone:
       <Text style={[s.share, !ok && !equal && v !== '' && { color: t.danger }]} accessibilityLiveRegion="polite" accessibilityLabel={`Your share ${share ? rupees(share) : 'zero'}`}>
         {equal || v ? rupees(share) : '₹0'}
       </Text>
-      <Text style={s.sub}>{equal ? `${rupees(amount)} ÷ ${n} people` : 'Type exactly what you owe'}</Text>
+      <Text style={s.sub}>{equal ? `${rupees(amount)} ÷ ${n} people` : 'Type exactly what you owe (0 if it is all claimable)'}</Text>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.groups} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
         {config.groups.map(g => <Chip key={g} label={g} on={group === g} onPress={() => pickGroup(group === g ? null : g)} />)}

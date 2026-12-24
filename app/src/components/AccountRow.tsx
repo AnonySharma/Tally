@@ -27,14 +27,14 @@ export function AccountRow({ accounts, value, onChange, highlight }: { accounts:
   );
 }
 
-/** Checkbox row: "this was a group bill, I only owe my share". */
+/** Checkbox row: "only part of this is mine" (a group bill, or something to claim back). */
 export function GroupToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   const s = useStyles(mk);
   const t = useTheme();
   return (
-    <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); onChange(!value); }} style={s.group} accessibilityRole="checkbox" accessibilityLabel="Group bill, I only owe my share" accessibilityState={{ checked: value }}>
+    <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); onChange(!value); }} style={s.group} accessibilityRole="checkbox" accessibilityLabel="Split or claimable, only part is mine" accessibilityState={{ checked: value }}>
       <View style={[s.box, value && { backgroundColor: t.btn, borderColor: t.btn }]}>{value && <Check size={16} color={t.onBtn} strokeWidth={3.2} />}</View>
-      <Text style={[s.groupText, value && { color: t.text }]}>Group bill: I only owe my share</Text>
+      <Text style={[s.groupText, value && { color: t.text }]}>Split or claimable: only part is mine</Text>
     </Pressable>
   );
 }

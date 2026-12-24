@@ -129,18 +129,18 @@ export function Insights({ txns, accounts, onClose, onSettle, onSummary }: { txn
 
             {d.groups.length > 0 && (
               <Slip style={s.slip}>
-                <Cap>Group bills</Cap>
-                <Text style={p.cardSub}>{d.owed > 0 ? `${rupees(d.owed)} still to get back from others` : 'Everyone has paid you back'}</Text>
+                <Cap>Owed to you</Cap>
+                <Text style={p.cardSub}>{d.owed > 0 ? `${rupees(d.owed)} still to get back` : 'Everything has been paid back'}</Text>
                 {d.groups.map(g => (
-                  <View key={g.name} style={p.gRow}>
-                    <View style={{ flex: 1 }}><Text style={p.catName}>{g.name}</Text><Text style={p.catMeta}>You paid {rupees(g.paid)} · your part {rupees(g.mine)}{g.back > 0 ? ` · ${rupees(g.back)} repaid` : ''}</Text></View>
+                  <View key={g.name || '__none'} style={p.gRow}>
+                    <View style={{ flex: 1 }}><Text style={p.catName}>{g.name || 'Not in a group'}</Text><Text style={p.catMeta}>You paid {rupees(g.paid)} · your part {rupees(g.mine)}{g.back > 0 ? ` · ${rupees(g.back)} repaid` : ''}</Text></View>
                     {g.owed > 0 ? (
                       <View style={{ alignItems: 'flex-end', gap: 6 }}>
                         <Text style={[p.catVal, { color: pt.pink }]}>{rupees(g.owed)}</Text>
-                        <Pressable onPress={() => onSettle(g.openIds, true)} style={[p.chip, { backgroundColor: pt.btn }]} accessibilityRole="button" accessibilityLabel={`Mark ${g.name} settled`}><Text style={[p.chipText, { color: pt.onBtn }]}>Mark settled</Text></Pressable>
+                        <Pressable onPress={() => onSettle(g.openIds, true)} style={[p.chip, { backgroundColor: pt.btn }]} accessibilityRole="button" accessibilityLabel={`Mark ${g.name || 'ungrouped'} settled`}><Text style={[p.chipText, { color: pt.onBtn }]}>Mark settled</Text></Pressable>
                       </View>
                     ) : (
-                      <Pressable onPress={() => onSettle(g.settledIds, false)} style={[p.chip, { borderWidth: 1.5, borderColor: pt.line2 }]} accessibilityRole="button" accessibilityLabel={`Undo settled for ${g.name}`}><Text style={[p.chipText, { color: pt.mid }]}>Settled · undo</Text></Pressable>
+                      <Pressable onPress={() => onSettle(g.settledIds, false)} style={[p.chip, { borderWidth: 1.5, borderColor: pt.line2 }]} accessibilityRole="button" accessibilityLabel={`Undo settled for ${g.name || 'ungrouped'}`}><Text style={[p.chipText, { color: pt.mid }]}>Settled · undo</Text></Pressable>
                     )}
                   </View>
                 ))}

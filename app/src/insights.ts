@@ -45,16 +45,23 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
   const cats = group(t => t.tag, share);
   const merchants = group(t => (t.merchant && t.merchant !== 'Cash / manual' ? t.merchant : null), share).slice(0, 5);
   const byAccount = group(t => t.account, debit).map(r => ({ ...r, acct: accounts.find(a => a.id === r.key) }));
-  const groups = group(t => (t.group ? t.group : null), t => t.amount).map(r => {
-    const rows = inRange.filter(t => t.group === r.key);
-    const mineSum = rows.reduce((n, t) => n + mine(t), 0);
-    // What friends owe is a running balance, not a monthly figure: it covers every payment of the group, whatever period is shown.
-    const all = txns.filter(t => t.tag && t.group === r.key);
-    const open = all.filter(t => !t.settled && t.amount > (t.share ?? t.amount));
-    const owed = open.reduce((n, t) => n + t.amount - (t.share ?? t.amount), 0);
-    const back = all.filter(t => t.settled).reduce((n, t) => n + t.amount - (t.share ?? t.amount), 0);
-    return { name: r.key as string, paid: r.v, mine: mineSum, owed, back, openIds: open.map(t => t.id), settledIds: all.filter(t => t.settled && t.amount > (t.share ?? t.amount)).map(t => t.id), n: r.n };
-  });
+  // What others owe me: group bills, plus any split with no group (an employer allowance, a friend covered). Each stays on the
+  // list until it is settled, whatever month it was paid in. The key '' stands for "no group".
+  const gap = (t: Txn) => t.amount - (t.share ?? t.amount);
+  const inBucket = (t: Txn, key: string) => !!t.tag && (t.group || '') === key && (key !== '' || gap(t) > 0);
+  const keys = new Set<string>();
+  inRange.forEach(t => { if (t.group) keys.add(t.group); else if (gap(t) > 0) keys.add(''); });
+  txns.forEach(t => { if (t.tag && !t.settled && gap(t) > 0) keys.add(t.group || ''); });
+  const groups = [...keys].map(key => {
+    const rows = inRange.filter(t => inBucket(t, key));
+    const all = txns.filter(t => inBucket(t, key));
+    const open = all.filter(t => !t.settled && gap(t) > 0);
+    return {
+      name: key, paid: rows.reduce((n, t) => n + t.amount, 0), mine: rows.reduce((n, t) => n + mine(t), 0), n: rows.length,
+      owed: open.reduce((n, t) => n + gap(t), 0), back: all.filter(t => t.settled).reduce((n, t) => n + gap(t), 0),
+      openIds: open.map(t => t.id), settledIds: all.filter(t => t.settled && gap(t) > 0).map(t => t.id),
+    };
+  }).sort((a, b) => b.owed - a.owed || b.paid - a.paid);
   // Habits: when and how small. Late night uses payments caught from notifications only, since a hand-added entry's time is
   // when it was typed, not when the money left.
   const tally = (xs: Txn[]) => ({ n: xs.length, v: xs.reduce((n, t) => n + mine(t), 0) });
