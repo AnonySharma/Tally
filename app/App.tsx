@@ -229,7 +229,7 @@ function Root() {
           afterTag(all, tag, share);
         }} />
       <EditSheet txn={editing} accounts={accounts} onClose={() => setEditing(null)}
-        onPick={(t, account, note, refund) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group }, refund, editing.tag === t); setEditing(null); }} />
+        onPick={(t, account, note, refund, keep) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group, parts: keep ? editing.parts : undefined }, refund, keep || editing.tag === t); setEditing(null); }} />
       <AccountsSheet visible={editingAccounts} accounts={accounts} onClose={() => setEditingAccounts(false)} onSave={saveAccounts} />
     </Shell>
     </ConfigCtx.Provider>

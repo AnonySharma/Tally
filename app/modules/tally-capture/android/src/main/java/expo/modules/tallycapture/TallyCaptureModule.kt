@@ -25,6 +25,7 @@ class TallyCaptureModule : Module() {
     Function("classify") { id: String, tag: String, account: String?, share: Double, group: String?, note: String? ->
       Store.classify(ctx, id, tag, account, share, group, note)
     }
+    Function("setParts") { id: String, json: String? -> Store.setParts(ctx, id, json) }
     Function("addManual") { amount: Double, tag: String, merchant: String, account: String?, share: Double, group: String?, note: String?, ts: Double ->
       Store.addManual(ctx, amount, tag, merchant, account, share, group, note, ts.toLong()).toString()
     }

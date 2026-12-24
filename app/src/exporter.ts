@@ -1,7 +1,7 @@
 import * as Tally from '../modules/tally-capture/src';
 import type { Account, Txn } from '../modules/tally-capture/src';
 import { balanceTimeline, mine } from './accounts';
-import type { Config } from './config';
+import { tagIn, tagLabel, type Config } from './config';
 
 // Cells that start with = + - @ (or a control char) run as formulas when the CSV is opened in a spreadsheet, so prefix a quote. Numbers are left alone.
 const q = (v: unknown) => { let s = v == null ? '' : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -11,13 +11,12 @@ const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.g
 /** One row per payment, oldest first. Opens cleanly in Sheets/Excel. */
 export function toCsv(txns: Txn[], accounts: Account[], config: Config): string {
   const acct = new Map(accounts.map(a => [a.id, a.name]));
-  const label = new Map(config.tags.map(t => [t.id, t.label]));
-  const head = ['date', 'time', 'amount', 'your_share', 'merchant', 'category', 'paid_from', 'group', 'note', 'app', 'source', 'ref', 'balance_after'];
+  const head = ['date', 'time', 'amount', 'your_share', 'merchant', 'category', 'category_split', 'paid_from', 'group', 'note', 'app', 'source', 'ref', 'balance_after'];
   const after = balanceTimeline(accounts, txns);
   const rows = [...txns].sort((a, b) => a.ts - b.ts).map(t => {
     const d = new Date(t.ts);
     return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`, t.amount, mine(t),
-      t.merchant, t.tag ? label.get(t.tag) ?? t.tag : '', t.account ? acct.get(t.account) ?? '' : '', t.group, t.note, t.app, t.source, t.ref, after.get(t.id) ?? ''].map(q).join(',');
+      t.merchant, t.tag ? tagLabel(config, t) : '', t.parts && t.parts.length > 1 ? t.parts.map(p => `${tagIn(config, p.tag)?.label ?? p.tag} ${p.amount}`).join(' + ') : '', t.account ? acct.get(t.account) ?? '' : '', t.group, t.note, t.app, t.source, t.ref, after.get(t.id) ?? ''].map(q).join(',');
   });
   return '\uFEFF' + [head.join(','), ...rows].join('\r\n');
 }

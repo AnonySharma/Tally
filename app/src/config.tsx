@@ -560,6 +560,10 @@ export function parseConfig(json: string): Config {
   };
 }
 
+/** A payment's category as text: its label, or every line's label joined for a bill split across categories. */
+export const tagLabel = (cfg: Config, t: Txn): string =>
+  t.parts && t.parts.length > 1 ? t.parts.map(p => tagIn(cfg, p.tag)?.label ?? p.tag).join(' + ') : tagIn(cfg, t.tag)?.label ?? t.tag ?? '';
+
 /** A merchant name reduced to letters and digits, so "ZEPTO", "Zepto " and "zepto" are one place. */
 export const placeKey = (merchant: string) => merchant.toLowerCase().replace(/[^a-z0-9]/g, '');
 /** Places that mix kinds of things (quick-commerce, big marketplaces) can be set to ask every time, with nothing suggested. */
@@ -579,7 +583,7 @@ export function learnedTag(history: Txn[], merchant: string): string | null {
   const k = key(merchant);
   if (!k || merchant === 'Cash / manual') return null;
   const n = new Map<string, { c: number; last: number }>();
-  history.forEach(h => { if (h.tag && key(h.merchant) === k) { const e = n.get(h.tag) ?? { c: 0, last: 0 }; e.c++; e.last = Math.max(e.last, h.ts); n.set(h.tag, e); } });
+  history.forEach(h => { if (h.tag && !h.parts && key(h.merchant) === k) { const e = n.get(h.tag) ?? { c: 0, last: 0 }; e.c++; e.last = Math.max(e.last, h.ts); n.set(h.tag, e); } });
   return [...n.entries()].sort((a, b) => b[1].c - a[1].c || b[1].last - a[1].last)[0]?.[0] ?? null;
 }
 

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import type { Txn } from '../../modules/tally-capture/src';
 import { mine } from '../accounts';
-import { ICONS, tagIn, useConfig } from '../config';
+import { ICONS, tagIn, tagLabel, useConfig } from '../config';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 import { Text } from '../ui';
@@ -18,7 +18,7 @@ export function PaymentRow({ txn, onPress, onLongPress, selected, when }: { txn:
   return (
     <Pressable onPress={() => onPress(txn)} onLongPress={onLongPress ? () => onLongPress(txn) : undefined} delayLongPress={350}
       style={[s.row, selected && s.rowOn]} accessibilityRole={selected != null ? 'checkbox' : 'button'} accessibilityState={selected != null ? { checked: selected } : undefined}
-      accessibilityLabel={`${txn.merchant}, ${rupees(txn.amount)}, ${tag?.label ?? txn.tag}${selected != null ? '' : '. Change tag'}`}
+      accessibilityLabel={`${txn.merchant}, ${rupees(txn.amount)}, ${tagLabel(config, txn)}${selected != null ? '' : '. Change tag'}`}
       accessibilityActions={onLongPress ? [{ name: 'longpress', label: 'Select' }] : undefined} onAccessibilityAction={() => onLongPress?.(txn)}>
       {selected != null ? (
         <View style={[s.box, selected && s.boxOn]}>{selected && <Check size={18} color={t.onAccent} strokeWidth={3} />}</View>
@@ -27,7 +27,7 @@ export function PaymentRow({ txn, onPress, onLongPress, selected, when }: { txn:
       )}
       <View style={{ flex: 1 }}>
         <Text style={s.merchant} numberOfLines={1}>{txn.merchant}</Text>
-        <Text style={s.meta} numberOfLines={1}>{tag?.label ?? txn.tag}{txn.group ? ` · ${txn.group}` : ''} · {when ?? ago(txn.ts)}</Text>
+        <Text style={s.meta} numberOfLines={1}>{tagLabel(config, txn)}{txn.group ? ` · ${txn.group}` : ''} · {when ?? ago(txn.ts)}</Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
         <Text style={s.amt}>{rupees(mine(txn))}</Text>

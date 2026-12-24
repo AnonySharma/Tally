@@ -1,5 +1,6 @@
 import type { Account, Txn } from '../modules/tally-capture/src';
-import { tagIn, type Config } from './config';
+import { lines } from './accounts';
+import { tagLabel, type Config } from './config';
 
 export type HistoryPeriod = 'month' | '30d' | 'all';
 /** `min`/`max` are amounts as typed; `from`/`to` are dates as typed (dd/mm/yy or dd/mm/yyyy). Anything unreadable is ignored. */
@@ -38,9 +39,9 @@ export function filterTxns(txns: Txn[], accounts: Account[], config: Config, f: 
     if (!t.tag || t.ts < from || t.ts >= to) return false;
     if ((lo != null && t.amount < lo) || (hi != null && t.amount > hi)) return false;
     if (f.account && t.account !== f.account) return false;
-    if (tags && !tags.has(t.tag)) return false;
+    if (tags && !lines(t).some(l => tags.has(l.tag))) return false;
     if (!words.length) return true;
-    const hay = [t.merchant, t.note, tagIn(config, t.tag)?.label, t.group, t.account ? acct.get(t.account) : '', String(t.amount), t.share != null ? String(t.share) : '']
+    const hay = [t.merchant, t.note, tagLabel(config, t), t.group, t.account ? acct.get(t.account) : '', String(t.amount), t.share != null ? String(t.share) : '']
       .filter(Boolean).join(' ').toLowerCase();
     return words.every(w => hay.includes(w));
   }).sort((a, b) => b.ts - a.ts);

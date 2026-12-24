@@ -7,11 +7,12 @@ import { TagGrid } from '../components/TagGrid';
 import { Keypad, pressKey } from '../components/Keypad';
 import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
+import { CategorySplit, SplitLink } from '../components/CategorySplit';
 import { AccountsEditor } from '../components/AccountsEditor';
 import { guessAccount } from '../accounts';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { rupees } from '../format';
-import { suggestion, useConfig } from '../config';
+import { suggestion, tagLabel, useConfig } from '../config';
 import { AskEvery } from '../components/AskEvery';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Btn, Cap, IconBtn, Rule, Text, TextInput } from '../ui';
@@ -32,7 +33,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   const t = useTheme();
   const { config, setConfig } = useConfig();
   const [v, setV] = useState('');
-  const [step, setStep] = useState<'amount' | 'details' | 'split'>('amount');
+  const [step, setStep] = useState<'amount' | 'details' | 'split' | 'cats'>('amount');
   const [account, setAccount] = useState<string | null>(null);
   const [group, setGroup] = useState(false);
   const [tag, setTag] = useState('');
@@ -80,8 +81,14 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   // Short content hugs the bottom; on a small screen it scrolls instead of being cut off.
   const bottom = { flexGrow: 1, justifyContent: 'flex-end' } as const;
   return (
-    <Sheet visible={visible} onClose={onClose} onBack={step === 'split' ? () => setStep('details') : step === 'details' ? () => setStep('amount') : undefined} tall={ADD_HEIGHT}>
-      {step === 'split' ? (
+    <Sheet visible={visible} onClose={onClose} onBack={step === 'split' || step === 'cats' ? () => setStep('details') : step === 'details' ? () => setStep('amount') : undefined} tall={ADD_HEIGHT}>
+      {step === 'cats' ? (
+        <View style={{ flex: 1 }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={bottom} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <CategorySplit amount={amount} onBack={() => setStep('details')} onDone={parts => onSave(amount, parts[0].tag, account!, amount, { note: note.trim() || undefined, parts }, name || undefined)} />
+          </ScrollView>
+        </View>
+      ) : step === 'split' ? (
         <View style={{ flex: 1 }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={bottom} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <SplitPanel amount={amount} onBack={() => setStep('details')} onDone={(share, grp, people) => save(share, grp, people)} />
@@ -116,6 +123,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
             <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}><Cap style={s.label}>Category{suggest ? '  ✦ remembered' : ''}</Cap>{name.length > 1 && <AskEvery merchant={name} />}</View>
             <TagGrid compact maxHeight={236} selected={tag || null} suggest={suggest} tab={tab} onTab={setTab} onPick={setTag} />
+            {!group && <SplitLink disabled={!account || !amount} onPress={() => setStep('cats')} />}
           </ScrollView>
           <Rule style={{ marginVertical: 6 }} />
           <Btn label={missing ? missing : group ? 'Your share' : `Save ${rupees(amount)}`} disabled={!!missing} onPress={() => (group ? setStep('split') : save(amount))}
@@ -127,9 +135,10 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
 }
 
 /** Change a payment's tag. Content-sized and anchored to the bottom: the category grid (the common change) is the lowest block, Paid from sits above it. */
-export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null; accounts: Account[]; onClose: () => void; onPick: (tag: string, account: string | null, note: string, refund: number) => void }) {
+export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null; accounts: Account[]; onClose: () => void; onPick: (tag: string, account: string | null, note: string, refund: number, keep: boolean) => void }) {
   const s = useStyles(mk);
   const th = useTheme();
+  const { config } = useConfig();
   const [account, setAccount] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [refund, setRefund] = useState('');
@@ -137,7 +146,7 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
   const money = (t: Txn) => Math.min(t.amount, Number(refund) || 0);
   // Closing keeps a refund, note or account change that was typed, instead of silently throwing it away.
   const close = () => {
-    if (txn?.tag && (money(txn) !== (txn.refund ?? 0) || note !== (txn.note ?? '') || account !== txn.account)) onPick(txn.tag, account, note, money(txn));
+    if (txn?.tag && (money(txn) !== (txn.refund ?? 0) || note !== (txn.note ?? '') || account !== txn.account)) onPick(txn.tag, account, note, money(txn), true);
     else onClose();
   };
   return (
@@ -147,6 +156,7 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
           <View style={s.head}><Cap style={{ flex: 1 }}>Change tag</Cap><IconBtn icon={X} size={44} label="Close" onPress={close} /></View>
           <Text style={s.amountSm}>{rupees(txn.amount)}</Text>
           <Text style={s.sub}>{txn.merchant}{txn.share != null && txn.share < txn.amount ? ` · your share ${rupees(txn.share)}` : ''}</Text>
+          {txn.parts && txn.parts.length > 1 && <Text style={s.sub}>Split: {tagLabel(config, txn)}</Text>}
           <Rule style={{ marginVertical: 4 }} />
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
             <Cap style={s.label}>Money back (refund)</Cap>
@@ -157,8 +167,8 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
             <NoteField key={txn.id} value={note} onChange={setNote} />
             <Cap style={s.label}>Paid from</Cap>
             <AccountRow accounts={accounts} value={account} onChange={setAccount} />
-            <Cap style={s.label}>Category</Cap>
-            <TagGrid compact maxHeight={236} selected={txn.tag} onPick={x => onPick(x, account, note, money(txn))} />
+            <Cap style={s.label}>{txn.parts ? 'Category (picking one replaces the split)' : 'Category'}</Cap>
+            <TagGrid compact maxHeight={236} selected={txn.parts ? null : txn.tag} onPick={x => onPick(x, account, note, money(txn), false)} />
             <View style={{ height: 6 }} />
           </ScrollView>
         </View>

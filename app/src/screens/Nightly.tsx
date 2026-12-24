@@ -3,8 +3,8 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Moon, Plus } from 'lucide-react-native';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { BalanceCards, useKeyboardReveal } from '../components/BalanceCards';
-import { mine } from '../accounts';
-import { ICONS, moveTags, tagIn, useConfig } from '../config';
+import { mine, spend } from '../accounts';
+import { ICONS, moveTags, tagIn, tagLabel, useConfig } from '../config';
 import { ago, rupees } from '../format';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Btn, Cap, Leader, Rule, Slip, Stamp, Text } from '../ui';
@@ -23,7 +23,7 @@ export function Nightly({ today, txns, accounts, preview, onEdit, onAdd, onDone,
   // A preview on a quiet day would show an empty page, so lay out a few made-up payments (display only, never stored).
   const sample = !!preview && today.length === 0;
   if (sample) today = sampleDay(config.tags.filter(t => !moves.has(t.id)).map(t => t.id));
-  const spent = today.filter(t => !t.tag || !moves.has(t.tag)).reduce((n, t) => n + mine(t), 0);
+  const spent = today.reduce((n, t) => n + spend(t, moves), 0);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const kb = useKeyboardReveal(y => scroll.current?.scrollTo({ y, animated: true }));
   return (
@@ -76,11 +76,11 @@ function TodayLines({ today, onEdit }: { today: Txn[]; onEdit: (t: Txn) => void 
       {today.map(item => {
         const tag = tagIn(config, item.tag); const I = ICONS[tag?.icon ?? 'dots'] ?? ICONS.dots;
         return (
-          <Pressable key={item.id} onPress={() => onEdit(item)} style={s.row} accessibilityRole="button" accessibilityLabel={`${item.merchant}, ${rupees(mine(item))}, ${tag?.label ?? item.tag}. Change tag`}>
+          <Pressable key={item.id} onPress={() => onEdit(item)} style={s.row} accessibilityRole="button" accessibilityLabel={`${item.merchant}, ${rupees(mine(item))}, ${tagLabel(config, item)}. Change tag`}>
             <View style={[s.dot, { backgroundColor: (tag?.color ?? '#9ca3af') + '26' }]}><I size={17} color={tag?.color ?? '#9ca3af'} strokeWidth={2.3} /></View>
             <View style={{ flex: 1 }}>
               <Leader left={item.merchant} right={rupees(mine(item))} />
-              <Text style={s.meta} numberOfLines={1}>{tag?.label ?? item.tag}{item.note ? ` · ${item.note}` : ''} · {ago(item.ts)}</Text>
+              <Text style={s.meta} numberOfLines={1}>{tagLabel(config, item)}{item.note ? ` · ${item.note}` : ''} · {ago(item.ts)}</Text>
             </View>
           </Pressable>
         );

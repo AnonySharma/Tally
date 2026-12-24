@@ -3,6 +3,16 @@ import type { Account, Txn } from '../modules/tally-capture/src';
 /** Base balance minus every payment made from the account since the balance was set. (Credits aren't tracked: re-set the balance after salary.) */
 /** What this payment really cost me: my share, less anything refunded. */
 export const mine = (t: Txn) => Math.max(0, (t.share ?? t.amount) - (t.refund ?? 0));
+export type Line = { tag: string; v: number };
+/** Where a payment's cost falls: one category, or several for a bill split across categories. The lines add up to `mine(t)`. */
+export const lines = (t: Txn): Line[] => {
+  if (!t.tag) return [];
+  const m = mine(t);
+  if (!t.parts || t.parts.length < 2 || t.amount <= 0) return [{ tag: t.tag, v: m }];
+  return t.parts.map(p => ({ tag: p.tag, v: (p.amount * m) / t.amount }));
+};
+/** What counts as spending: `mine`, less any lines in the `skip` categories (money moves). */
+export const spend = (t: Txn, skip?: Set<string>) => (!skip || !t.tag ? mine(t) : lines(t).reduce((n, l) => (skip.has(l.tag) ? n : n + l.v), 0));
 /** What it took out of the account: the full amount, less refunds and less friends' repaid part of a group bill. */
 export const debit = (t: Txn) => t.amount - (t.refund ?? 0) - (t.settled ? t.amount - (t.share ?? t.amount) : 0);
 

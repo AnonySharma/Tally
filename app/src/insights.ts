@@ -1,6 +1,6 @@
 import type { Account, Txn } from '../modules/tally-capture/src';
 import { moveTags, type Config } from './config';
-import { debit, mine } from './accounts';
+import { debit, lines, mine, spend } from './accounts';
 
 export type Period = 'month' | '30d' | 'all';
 const DAY = 86400000;
@@ -22,10 +22,12 @@ export const isLateNight = (ts: number) => { const h = new Date(ts).getHours(); 
 
 export function compute(txns: Txn[], accounts: Account[], config: Config, p: Period, includeMoves: boolean, now = new Date()) {
   const moves = moveTags(config);
-  const usable = txns.filter(t => t.tag && (includeMoves || !moves.has(t.tag)));
+  const skip = includeMoves ? undefined : moves;
+  const sp = (t: Txn) => spend(t, skip);
+  const usable = txns.filter(t => t.tag && (includeMoves || lines(t).some(l => !moves.has(l.tag))));
   const [from, to, pFrom, pTo] = range(p, now, usable);
   const inRange = usable.filter(t => t.ts >= from && t.ts < to);
-  const sum = (xs: Txn[]) => xs.reduce((n, t) => n + mine(t), 0);
+  const sum = (xs: Txn[]) => xs.reduce((n, t) => n + sp(t), 0);
   const spent = sum(inRange);
   const gross = inRange.reduce((n, t) => n + t.amount, 0);
   const prev = p === 'all' ? null : sum(usable.filter(t => t.ts >= pFrom && t.ts < pTo));
@@ -34,15 +36,18 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
   const nBars = p === 'month' ? Math.min(days, 31) : Math.min(days, 30);
   const barStart = startOfDay(now) - (nBars - 1) * DAY;
   const bars = Array.from({ length: nBars }, (_, i) => ({ day: barStart + i * DAY, v: 0 }));
-  usable.forEach(t => { const i = Math.floor((startOfDay(new Date(t.ts)) - barStart) / DAY); if (i >= 0 && i < nBars) bars[i].v += mine(t); });
+  usable.forEach(t => { const i = Math.floor((startOfDay(new Date(t.ts)) - barStart) / DAY); if (i >= 0 && i < nBars) bars[i].v += sp(t); });
 
   const group = <K,>(key: (t: Txn) => K | null, val: (t: Txn) => number) => {
     const m = new Map<K, { v: number; n: number }>();
     inRange.forEach(t => { const k = key(t); if (k == null) return; const e = m.get(k) ?? { v: 0, n: 0 }; e.v += val(t); e.n++; m.set(k, e); });
     return [...m.entries()].map(([k, e]) => ({ key: k, ...e })).sort((a, b) => b.v - a.v);
   };
-  const share = mine;
-  const cats = group(t => t.tag, share);
+  const share = sp;
+  // A bill split across categories counts each line under its own category.
+  const byCat = new Map<string, { v: number; n: number }>();
+  inRange.forEach(t => lines(t).forEach(l => { if (skip?.has(l.tag)) return; const e = byCat.get(l.tag) ?? { v: 0, n: 0 }; e.v += l.v; e.n++; byCat.set(l.tag, e); }));
+  const cats = [...byCat.entries()].map(([key, e]) => ({ key, ...e })).sort((a, b) => b.v - a.v);
   const merchants = group(t => (t.merchant && t.merchant !== 'Cash / manual' ? t.merchant : null), share).slice(0, 5);
   const byAccount = group(t => t.account, debit).map(r => ({ ...r, acct: accounts.find(a => a.id === r.key) }));
   // What others owe me: group bills, plus any split with no group (an employer allowance, a friend covered). Each stays on the
@@ -64,8 +69,8 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
   }).sort((a, b) => b.owed - a.owed || b.paid - a.paid);
   // Habits: when and how small. Late night uses payments caught from notifications only, since a hand-added entry's time is
   // when it was typed, not when the money left.
-  const tally = (xs: Txn[]) => ({ n: xs.length, v: xs.reduce((n, t) => n + mine(t), 0) });
-  const habits = { late: tally(inRange.filter(t => t.source === 'notif' && isLateNight(t.ts))), micro: tally(inRange.filter(t => mine(t) > 0 && mine(t) < MICRO_LIMIT)) };
+  const tally = (xs: Txn[]) => ({ n: xs.length, v: xs.reduce((n, t) => n + sp(t), 0) });
+  const habits = { late: tally(inRange.filter(t => t.source === 'notif' && isLateNight(t.ts))), micro: tally(inRange.filter(t => sp(t) > 0 && sp(t) < MICRO_LIMIT)) };
   const biggest = inRange.reduce<Txn | null>((m, t) => (!m || share(t) > share(m) ? t : m), null);
   return { count: inRange.length, spent, gross, owed: groups.reduce((n, g) => n + g.owed, 0), prev, days, perDay: spent / days, bars, cats, merchants, byAccount, groups, habits, biggest };
 }

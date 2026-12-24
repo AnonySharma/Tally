@@ -9,6 +9,7 @@ import { AskEvery } from '../components/AskEvery';
 import { TagGrid } from '../components/TagGrid';
 import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
+import { CategorySplit, SplitLink } from '../components/CategorySplit';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { guessAccount } from '../accounts';
 import { Barcode, Cap, IconBtn, Mark, Rule, Slip, Stamp, Text } from '../ui';
@@ -65,6 +66,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
   const [account, setAccount] = useState<string | null>(() => guessAccount(t.app, history, accounts));
   const [group, setGroup] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
+  const [cats, setCats] = useState(false);
   const [note, setNote] = useState('');
   const { config, setConfig } = useConfig();
   const suggest = suggestion(config, history, t.merchant);
@@ -84,7 +86,9 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
         </Animated.View>
       </View>
 
-      {tag && account ? (
+      {cats && account ? (
+        <CategorySplit amount={t.amount} onBack={() => setCats(false)} onDone={parts => onDone(t.id, parts[0].tag, account, t.amount, { note, parts })} />
+      ) : tag && account ? (
         <SplitPanel amount={t.amount} onBack={() => setTag(null)} onDone={(share, grp, people) => {
           // An equal split remembers its head-count, for that group and as the last one used (same as the Add sheet).
           if (people) setConfig({ ...config, groupPeople: { ...config.groupPeople, ...(grp ? { [grp]: people } : {}), '': people } });
@@ -98,6 +102,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
           <GroupToggle value={group} onChange={setGroup} />
           <View style={s.askRow}><Cap style={[s.label, { marginTop: 12, marginBottom: 0 }]}>What was it for?</Cap><AskEvery merchant={t.merchant} /></View>
           <TagGrid onPick={pick} disabled={!account} suggest={suggest} maxHeight={250} />
+          {!group && <SplitLink disabled={!account} onPress={() => setCats(true)} />}
         </>
       )}
     </ScrollView>

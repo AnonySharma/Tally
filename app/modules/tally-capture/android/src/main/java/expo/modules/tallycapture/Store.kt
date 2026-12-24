@@ -92,11 +92,47 @@ object Store {
     for (i in 0 until all.length()) {
       val t = all.optJSONObject(i) ?: continue
       if (t.optString("id") == id) {
+        t.remove("parts")
         t.put("tag", tag).put("account", account ?: JSONObject.NULL)
           .put("share", share.coerceIn(0.0, t.optDouble("amount", share)))
           .put("group", group?.takeIf { it.isNotBlank() } ?: JSONObject.NULL).put("note", note?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         write(c, all); Notifier.cancel(c, id); changed(c); return true
       }
+    }
+    return false
+  }
+
+  /**
+   * A bill split across categories, cleaned: at least two lines, each with a category and a positive amount, adding up to the
+   * payment (within a paisa). Null when it isn't a valid split.
+   */
+  fun cleanParts(parts: JSONArray?, amount: Double): JSONArray? {
+    if (parts == null || parts.length() < 2 || parts.length() > 8) return null
+    val out = JSONArray()
+    var sum = 0.0
+    for (i in 0 until parts.length()) {
+      val p = parts.optJSONObject(i) ?: return null
+      val tag = p.optString("tag", "").takeIf { it.isNotBlank() } ?: return null
+      val a = p.optDouble("amount", Double.NaN)
+      if (!a.isFinite() || a <= 0.0) return null
+      sum += a
+      out.put(JSONObject().put("tag", tag).put("amount", a))
+    }
+    return if (Math.abs(sum - amount) <= 0.011) out else null
+  }
+
+  /** Splits one payment across categories (or clears the split with null). The main `tag` becomes the biggest line, so anything that reads one category still works. */
+  @Synchronized fun setParts(c: Context, id: String, json: String?): Boolean {
+    val all = read(c)
+    for (i in 0 until all.length()) {
+      val t = all.optJSONObject(i) ?: continue
+      if (t.optString("id") != id) continue
+      val parts = cleanParts(json?.let { runCatching { JSONArray(it) }.getOrNull() }, t.optDouble("amount", 0.0))
+      if (parts == null) { t.remove("parts"); write(c, all); changed(c); return json == null }
+      var best = parts.getJSONObject(0)
+      for (k in 1 until parts.length()) if (parts.getJSONObject(k).getDouble("amount") > best.getDouble("amount")) best = parts.getJSONObject(k)
+      t.put("parts", parts).put("tag", best.getString("tag"))
+      write(c, all); changed(c); return true
     }
     return false
   }
@@ -125,7 +161,18 @@ object Store {
     val moves = moveTags(c)
     for (i in 0 until all.length()) {
       val t = all.optJSONObject(i) ?: continue
-      if (t.isNull("tag") || t.optString("tag") in moves || t.optLong("ts", 0L) < start) continue
+      if (t.isNull("tag") || t.optLong("ts", 0L) < start) continue
+      val amount = t.optDouble("amount", 0.0)
+      val parts = t.optJSONArray("parts")
+      if (parts != null && amount > 0.0) {
+        // A split bill counts the lines that are spending, at my share of the whole.
+        var kept = 0.0
+        for (k in 0 until parts.length()) parts.optJSONObject(k)?.let { if (it.optString("tag") !in moves) kept += it.optDouble("amount", 0.0) }
+        val mineShare = (if (t.has("share") && !t.isNull("share")) t.optDouble("share", 0.0) else amount) / amount
+        sum += kept * mineShare - t.optDouble("refund", 0.0) * (kept / amount)
+        continue
+      }
+      if (t.optString("tag") in moves) continue
       sum += (if (t.has("share") && !t.isNull("share")) t.optDouble("share", 0.0) else t.optDouble("amount", 0.0)) - t.optDouble("refund", 0.0)
     }
     return sum.coerceAtLeast(0.0)
@@ -160,6 +207,7 @@ object Store {
     num("share").let { if (it != JSONObject.NULL) t.put("share", (it as Double).coerceAtMost(amount)) }
     num("refund").let { if (it != JSONObject.NULL) t.put("refund", (it as Double).coerceAtMost(amount)) }
     if (o.has("settled")) t.put("settled", o.optBoolean("settled"))
+    cleanParts(o.optJSONArray("parts"), amount)?.let { t.put("parts", it) }
     str("ref").let { if (it != JSONObject.NULL) t.put("ref", it) }
     return t
   }

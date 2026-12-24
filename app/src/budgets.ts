@@ -1,5 +1,5 @@
 import type { Txn } from '../modules/tally-capture/src';
-import { mine } from './accounts';
+import { lines } from './accounts';
 import type { Config } from './config';
 import { rupees } from './format';
 
@@ -10,7 +10,8 @@ const monthEnd = (now: Date) => new Date(now.getFullYear(), now.getMonth() + 1, 
 export function spendIn(txns: Txn[], tags: string[], now = new Date()): number {
   const from = monthStart(now), to = monthEnd(now);
   const set = new Set(tags);
-  return txns.filter(t => !!t.tag && set.has(t.tag) && t.ts >= from && t.ts < to).reduce((n, t) => n + mine(t), 0);
+  return txns.filter(t => !!t.tag && t.ts >= from && t.ts < to)
+    .reduce((n, t) => n + lines(t).reduce((a, l) => (set.has(l.tag) ? a + l.v : a), 0), 0);
 }
 export const monthSpend = (txns: Txn[], tag: string, now = new Date()) => spendIn(txns, [tag], now);
 

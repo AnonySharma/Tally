@@ -1,5 +1,7 @@
 import { requireNativeModule } from 'expo-modules-core';
 
+export type Part = { tag: string; amount: number };
+
 export type Txn = {
   id: string;
   amount: number;
@@ -12,6 +14,8 @@ export type Txn = {
   account: string | null;
   /** My part of the bill. Equals `amount` unless it was a group bill. */
   share?: number;
+  /** A bill split across categories: each line's amount, adding up to `amount`. `tag` is then the biggest line. */
+  parts?: Part[];
   /** Group name for a group bill (optional). */
   group?: string | null;
   note?: string | null;
@@ -29,6 +33,7 @@ interface TallyNative {
   list(): string;
   classify(id: string, tag: string, account: string | null, share: number, group: string | null, note: string | null): boolean;
   addManual(amount: number, tag: string, merchant: string, account: string | null, share: number, group: string | null, note: string | null, ts: number): string;
+  setParts(id: string, json: string | null): boolean;
   config(): string;
   saveConfig(json: string): void;
   accounts(): string;
@@ -58,12 +63,19 @@ interface TallyNative {
 const native = requireNativeModule<TallyNative>('TallyCapture');
 
 export const listTxns = (): Txn[] => JSON.parse(native.list());
-export type Extra = { group?: string | null; note?: string | null };
-export const classify = (id: string, tag: string, account: string | null, share: number, x: Extra = {}) =>
-  native.classify(id, tag, account, share, x.group ?? null, x.note ?? null);
+export type Extra = { group?: string | null; note?: string | null; parts?: Part[] | null };
+const withParts = (id: string, x: Extra) => { if (x.parts && x.parts.length > 1) native.setParts(id, JSON.stringify(x.parts)); };
+export const classify = (id: string, tag: string, account: string | null, share: number, x: Extra = {}) => {
+  const ok = native.classify(id, tag, account, share, x.group ?? null, x.note ?? null);
+  if (ok) withParts(id, x);
+  return ok;
+};
 /** `ts` backdates the payment (recurring items posted late); 0 or omitted means now. */
-export const addManual = (amount: number, tag: string, account: string | null, share: number, x: Extra = {}, merchant = 'Cash / manual', ts = 0) =>
-  native.addManual(amount, tag, merchant, account, share, x.group ?? null, x.note ?? null, ts);
+export const addManual = (amount: number, tag: string, account: string | null, share: number, x: Extra = {}, merchant = 'Cash / manual', ts = 0) => {
+  const made = native.addManual(amount, tag, merchant, account, share, x.group ?? null, x.note ?? null, ts);
+  if (x.parts && x.parts.length > 1) withParts(JSON.parse(made).id, x);
+  return made;
+};
 export const loadConfig = (): string => native.config();
 export const saveConfig = (json: string) => native.saveConfig(json);
 export const listAccounts = (): Account[] => JSON.parse(native.accounts());
