@@ -1,9 +1,9 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { ChevronRight, Plus, X, type LucideIcon } from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChevronRight, Plus, type LucideIcon } from 'lucide-react-native';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
-import { Cap, IconBtn, Text } from '../ui';
-import { Sheet } from './Sheet';
+import { Cap, Header, Text } from '../ui';
 
 /** Shared pieces of every Settings page. Anything rendered inside a Slip or Sheet reads paper colours automatically. */
 export const fmtTime = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
@@ -58,26 +58,34 @@ export function Page({ children, footer, scroll = true }: { children: React.Reac
   );
 }
 
-/** A bottom sheet for editing one thing: title and close on top, fields scroll, the action stays pinned under them. */
-export function FormSheet({ visible, title, onClose, children, footer, tall, scroll }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; tall?: number; /** false when the children scroll themselves. */ scroll?: boolean }) {
+/**
+ * A form on its own full-screen page, for adding or editing one thing: a Back header on top, the fields scroll, and the action stays
+ * pinned under them, clear of the keyboard. Hardware Back closes it.
+ */
+export function FormSheet({ visible, title, onClose, children, footer, scroll }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; /** false when the children scroll themselves. */ scroll?: boolean }) {
   return (
-    <Sheet visible={visible} onClose={onClose} tall={tall}>
-      <FormBody title={title} onClose={onClose} footer={footer} tall={!!tall} scroll={scroll !== false}>{children}</FormBody>
-    </Sheet>
+    <Modal visible={visible} animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      <FormBody title={title} onClose={onClose} footer={footer} scroll={scroll !== false}>{children}</FormBody>
+    </Modal>
   );
 }
-function FormBody({ title, onClose, children, footer, tall, scroll }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; tall: boolean; scroll: boolean }) {
+function FormBody({ title, onClose, children, footer, scroll }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; scroll: boolean }) {
   const s = useStyles(mk);
+  const insets = useSafeAreaInsets();
+  // The window does not shrink for the keyboard, so the page leaves room for it itself.
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', e => setKb(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKb(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   return (
-    <View style={tall ? { flex: 1 } : { flexShrink: 1 }}>
-      <View style={s.sheetHead}>
-        <Text style={s.sheetTitle} accessibilityRole="header" numberOfLines={1}>{title}</Text>
-        <IconBtn icon={X} size={44} label="Close" onPress={onClose} />
-      </View>
+    <View style={[s.wrap, { paddingTop: insets.top, paddingBottom: kb || insets.bottom }]}>
+      <Header title={title} onBack={onClose} />
       {scroll
-        ? <ScrollView style={tall ? { flex: 1 } : { flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-        : children}
-      {!!footer && <View style={s.sheetFoot}>{footer}</View>}
+        ? <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>{children}</ScrollView>
+        : <View style={{ flex: 1, paddingHorizontal: 16 }}>{children}</View>}
+      {!!footer && <View style={s.pin}>{footer}</View>}
     </View>
   );
 }
@@ -100,6 +108,8 @@ export const mk = (t: Theme) => StyleSheet.create({
   note: { color: t.dim, fontSize: 13.5, lineHeight: 19, marginBottom: 12 },
   err: { color: t.danger },
   foot: { color: t.faint, textAlign: 'center', fontSize: 12, marginTop: 22, fontFamily: mono, letterSpacing: 1 },
+  about: { alignItems: 'center', gap: 6, marginTop: 30, paddingVertical: 8 },
+  aboutName: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 16, letterSpacing: 4 },
   tog: { width: 52, height: 30, borderRadius: 4, borderWidth: 1.5, borderColor: t.line2, justifyContent: 'center', padding: 3 },
   togOn: { backgroundColor: t.btn, borderColor: t.btn },
   knob: { width: 20, height: 20, borderRadius: 2, backgroundColor: t.dim },
@@ -107,7 +117,4 @@ export const mk = (t: Theme) => StyleSheet.create({
   add: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
   input: { minHeight: 48, borderRadius: 6, borderWidth: 1.5, borderColor: t.line2, color: t.text, paddingHorizontal: 12, fontSize: 16, fontWeight: '600' },
   pin: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, borderTopWidth: 1.5, borderTopColor: t.line2, backgroundColor: t.bg },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  sheetTitle: { flex: 1, color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 15, letterSpacing: 2, textTransform: 'uppercase' },
-  sheetFoot: { paddingTop: 10, gap: 8 },
 });

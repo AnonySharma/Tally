@@ -119,7 +119,7 @@ function CategorySheet({ edit, onClose }: { edit: Cat | 'new'; onClose: () => vo
     onClose();
   };
   return (
-    <FormSheet visible title={cat ? 'Edit category' : 'New category'} onClose={onClose} tall={0.9} scroll={false}>
+    <FormSheet visible title={cat ? 'Edit category' : 'New category'} onClose={onClose} scroll={false}>
       <CategoryForm pinned initial={cat} submit={cat ? 'Save' : 'Create'} existing={names} onCancel={onClose} onSubmit={save} onDelete={cat ? remove : undefined}
         sections={config.sections} initialSections={cat ? config.sections.filter(x => x.tags.includes(cat.id)).map(x => x.id) : []} lockedSections={cat ? config.sections.filter(x => x.other === cat.id).map(x => x.id) : []} />
     </FormSheet>
@@ -182,7 +182,7 @@ function SectionSheet({ edit, onClose }: { edit: Section | 'new'; onClose: () =>
     onClose();
   };
   return (
-    <FormSheet visible title={sec ? 'Edit section' : 'New section'} onClose={onClose} tall={0.9} scroll={false}
+    <FormSheet visible title={sec ? 'Edit section' : 'New section'} onClose={onClose} scroll={false}
       footer={<>
         <Btn label={sec ? 'Save section' : 'Create section'} disabled={!clean} onPress={save} />
         {sec && <Btn kind="danger" size="md" label={sure ? 'Tap again to delete. Categories are kept.' : 'Delete section'} onPress={del} />}

@@ -101,7 +101,7 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
           <View style={{ height: 8 }} />
           <GroupToggle value={group} onChange={setGroup} />
           <View style={s.askRow}><Cap style={[s.label, { marginTop: 12, marginBottom: 0 }]}>What was it for?</Cap><AskEvery merchant={t.merchant} /></View>
-          <TagGrid onPick={pick} disabled={!account} suggest={suggest} maxHeight={250} />
+          <TagGrid onPick={pick} disabled={!account} suggest={suggest} />
           {!group && <SplitLink disabled={!account} onPress={() => setCats(true)} />}
         </>
       )}

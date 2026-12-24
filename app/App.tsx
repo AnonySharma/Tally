@@ -24,7 +24,7 @@ import { Lock } from './src/screens/Lock';
 import { dueRecurring } from './src/recurring';
 import { nudges } from './src/budgets';
 import { ThemeProvider, useTheme } from './src/theme';
-import { AccountsSheet, AddSheet, EditSheet } from './src/screens/Sheets';
+import { AddSheet, EditSheet } from './src/screens/Sheets';
 
 const NOTIF_PERM = 'android.permission.POST_NOTIFICATIONS';
 const canPostCheck = async () => Platform.OS !== 'android' || Platform.Version < 33 || (await PermissionsAndroid.check(NOTIF_PERM as any));
@@ -47,7 +47,6 @@ function Root() {
   const [adding, setAdding] = useState(false);
   const [addSection, setAddSection] = useState<string | null>(null);
   const openAdd = (sectionId?: string) => { setAddSection(sectionId ?? null); setAdding(true); };
-  const [editingAccounts, setEditingAccounts] = useState(false);
   const [editing, setEditing] = useState<Txn | null>(null);
   const [config, setConfig] = useState<Config>(() => parseConfig(Tally.loadConfig()));
   const updateConfig = (c: Config) => { setConfig(c); Tally.saveConfig(JSON.stringify(c)); };
@@ -159,7 +158,7 @@ function Root() {
   };
   const remove = (ids: string[]) => { Tally.deleteTxns(ids); setTxns(Tally.listTxns()); };
   const settle = (ids: string[], settled: boolean) => { ids.forEach(i => Tally.patchTxn(i, { settled })); setTxns(Tally.listTxns()); };
-  const saveAccounts = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); setEditingAccounts(false); };
+  const saveAccounts = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); };
   const setBalance = (id: string, balance: number) => saveAccountsQuiet(accounts.map(a => (a.id === id ? { ...a, base: balance, asOf: Date.now() } : a)));
   const saveAccountsQuiet = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); };
   const restore = async (): Promise<string> => {
@@ -213,7 +212,7 @@ function Root() {
                 {l === 'insights' ? <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={pop} onSummary={() => push('summary')} />
                   : l === 'history' ? <History txns={txns} accounts={accounts} onEdit={setEditing} onDelete={remove} onClose={pop} />
                   : l === 'summary' ? <Summary txns={txns} accounts={accounts} onClose={pop} />
-                  : l === 'settings' ? <Settings backRef={settingsBack} accounts={accounts} onRestore={restore} onIntro={() => push('intro')} onInsights={() => push('insights')} onClose={pop} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => push('preview')} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
+                  : l === 'settings' ? <Settings backRef={settingsBack} accounts={accounts} onRestore={restore} onIntro={() => push('intro')} onInsights={() => push('insights')} onClose={pop} onSaveAccounts={saveAccounts} onReview={setReview} onPreview={() => push('preview')} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
                   : l === 'preview' ? <Nightly preview onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={pop} />
                   : <Intro onDone={endIntro} firstRun={false} act={introAct} />}
               </Layer>
@@ -230,7 +229,6 @@ function Root() {
         }} />
       <EditSheet txn={editing} accounts={accounts} onClose={() => setEditing(null)}
         onPick={(t, account, note, refund, keep) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group, parts: keep ? editing.parts : undefined }, refund, keep || editing.tag === t); setEditing(null); }} />
-      <AccountsSheet visible={editingAccounts} accounts={accounts} onClose={() => setEditingAccounts(false)} onSave={saveAccounts} />
     </Shell>
     </ConfigCtx.Provider>
     </ThemeProvider>

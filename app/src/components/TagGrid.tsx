@@ -9,13 +9,13 @@ import { Text } from '../ui';
 
 export const FREQ = '__freq', MORE = '__more';
 type Props = {
-  onPick: (id: string) => void; selected?: string | null; suggest?: string | null; compact?: boolean; disabled?: boolean; maxHeight?: number;
+  onPick: (id: string) => void; selected?: string | null; suggest?: string | null; compact?: boolean; disabled?: boolean;
   /** Controlled section tab: FREQ, MORE or a section id. Leave out and the grid keeps its own. */
   tab?: string; onTab?: (id: string) => void;
 };
 
 /** Section tabs on top, category buttons below. Frequent (and the hinted category) come first so the usual tap is one touch. */
-export function TagGrid({ onPick, selected, suggest, compact, disabled, maxHeight, tab: tabProp, onTab }: Props) {
+export function TagGrid({ onPick, selected, suggest, compact, disabled, tab: tabProp, onTab }: Props) {
   const s = useStyles(mk);
   const th = useTheme();
   const { config, addTag, usage } = useConfig();
@@ -48,10 +48,10 @@ export function TagGrid({ onPick, selected, suggest, compact, disabled, maxHeigh
     : (section?.tags ?? []).map(id => byId.get(id)).filter((t): t is Cat => !!t));
 
   if (creating) return (
-    <ScrollView nestedScrollEnabled style={{ maxHeight: maxHeight ? maxHeight + 60 : undefined }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <View>
       <CategoryForm submit="Create and use" existing={config.tags.map(t => t.label.toLowerCase())} onCancel={() => setCreating(false)}
         onSubmit={c => { addTag(c, section ? active : undefined); setCreating(false); onPick(c.id); }} />
-    </ScrollView>
+    </View>
   );
 
   return (
@@ -67,7 +67,7 @@ export function TagGrid({ onPick, selected, suggest, compact, disabled, maxHeigh
           );
         })}
       </ScrollView>
-      <ScrollView style={{ flexGrow: 0, maxHeight }} contentContainerStyle={s.grid} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+      <View style={s.grid}>
         {shown.map(t => {
           const on = selected === t.id, hint = suggest === t.id, Icon = ICONS[t.icon] ?? ICONS.dots;
           // Inside its own section a catch-all is just "Other"; everywhere else it needs the section name to mean anything.
@@ -88,7 +88,7 @@ export function TagGrid({ onPick, selected, suggest, compact, disabled, maxHeigh
           <Plus size={compact ? 22 : 24} color={th.dim} strokeWidth={2.3} />
           <Text style={[s.label, { color: th.dim }]}>New category</Text>
         </Pressable>
-      </ScrollView>
+      </View>
     </View>
   );
 }

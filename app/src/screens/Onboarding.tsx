@@ -13,7 +13,7 @@ export function Onboarding({ onSave }: { onSave: (a: Account[]) => void }) {
       <Cap color={t.accent}>Opening balances</Cap>
       <Text style={s.h1}>Where does your{'\n'}money sit?</Text>
       <Text style={s.sub}>Pick your banks and enter today’s balance. You’ll choose one for every payment, so the balances stay true.</Text>
-      <AccountsEditor fill accounts={starterAccounts()} onSave={onSave} cta="Start tagging" />
+      <AccountsEditor accounts={starterAccounts()} onSave={onSave} cta="Start tagging" />
     </View>
   );
 }

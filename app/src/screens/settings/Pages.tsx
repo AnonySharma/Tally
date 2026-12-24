@@ -262,7 +262,7 @@ function RecurringSheet({ accounts, onClose }: { accounts: Account[]; onClose: (
     onClose();
   };
   return (
-    <FormSheet visible title="New recurring payment" onClose={onClose} tall={0.9} footer={<Btn label="Add recurring payment" disabled={!ok} onPress={add} />}>
+    <FormSheet visible title="New recurring payment" onClose={onClose} footer={<Btn label="Add recurring payment" disabled={!ok} onPress={add} />}>
       <RecurringFields accounts={accounts} name={name} setName={setName} amount={amount} setAmount={setAmount} day={day} setDay={setDay} tag={tag} setTag={setTag} acct={acct} setAcct={setAcct} />
     </FormSheet>
   );
@@ -281,7 +281,7 @@ function RecurringFields(p: { accounts: Account[]; name: string; setName: (v: st
       <Cap>Paid from</Cap>
       <AccountRow accounts={p.accounts} value={p.acct} onChange={p.setAcct} />
       <Cap>Category</Cap>
-      <TagGrid compact maxHeight={220} selected={p.tag ?? undefined} onPick={p.setTag} />
+      <TagGrid compact selected={p.tag ?? undefined} onPick={p.setTag} />
     </View>
   );
 }

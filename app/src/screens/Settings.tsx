@@ -1,32 +1,41 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
-import { Archive, BarChart3, Bell, BookOpen, Eye, EyeOff, FileSpreadsheet, Info, LayoutGrid, Lock as LockIcon, Palette, PiggyBank, Plus, Repeat, RotateCcw, Smartphone, Wallet } from 'lucide-react-native';
+import { AppState, Pressable, ScrollView, View } from 'react-native';
+import { Archive, BarChart3, Bell, BookOpen, CircleHelp, Eye, EyeOff, FileSpreadsheet, Info, LayoutGrid, Lock as LockIcon, Palette, PiggyBank, Plus, Repeat, RotateCcw, ShieldCheck, Smartphone, Wallet, type LucideIcon } from 'lucide-react-native';
 import type { Account } from '../../modules/tally-capture/src';
 import * as Tally from '../../modules/tally-capture/src';
 import * as LocalAuth from 'expo-local-authentication';
 import { authenticate } from './Lock';
-import { fmtTime, Label, mk, Row, Toggle } from '../components/SettingsKit';
+import { AccountsEditor } from '../components/AccountsEditor';
+import { fmtTime, mk, Note, Page, Row, Toggle } from '../components/SettingsKit';
 import { Organise } from './settings/Organise';
+import { Faq, Status } from './settings/Help';
 import { About, Apps, Budgets, Guide, Nightly, Recurring, ThemePage } from './settings/Pages';
 import { useConfig, type Review } from '../config';
-import { useStyles, useTheme } from '../theme';
-import { Header, Slip, Text } from '../ui';
+import { useStyles } from '../theme';
+import { Cap, Header, Mark, Slip, Text } from '../ui';
+import { APP_VERSION } from '../about';
 
-type Page = 'home' | 'nightly' | 'organise' | 'budgets' | 'recurring' | 'guide' | 'about' | 'theme' | 'apps';
+type Page = 'home' | 'accounts' | 'nightly' | 'organise' | 'budgets' | 'recurring' | 'guide' | 'about' | 'theme' | 'apps' | 'faq' | 'status';
 type Props = {
-  onClose: () => void; onAccounts: () => void; onReview: (r: Review) => void; onPreview: () => void;
+  onClose: () => void; onSaveAccounts: (a: Account[]) => void; onReview: (r: Review) => void; onPreview: () => void;
   accounts: Account[]; onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>;
-  /** App asks this before it handles Back: return true when Settings stepped back to its own list itself. */
+  /** App asks this before it handles Back: return true when Settings stepped back to the previous page itself. */
   backRef: React.MutableRefObject<(() => boolean) | null>;
 };
 
-const TITLES: Record<Page, string> = { home: 'Settings', nightly: 'Nightly check', organise: 'Categories & sections', budgets: 'Budgets and payday', recurring: 'Recurring payments', guide: 'Setup guide', about: 'About Tally', theme: 'Theme', apps: 'Payment apps' };
+const TITLES: Record<Page, string> = {
+  home: 'Settings', accounts: 'Accounts and balances', nightly: 'Nightly check', organise: 'Categories & sections', budgets: 'Budgets and payday',
+  recurring: 'Recurring payments', guide: 'Setup guide', about: 'About Tally', theme: 'Theme', apps: 'Payment apps', faq: 'FAQ and fixes', status: 'Capture status',
+};
 
-/** Everything configurable lives here: a list, and one page per setting. */
-export function Settings({ accounts, onClose, onAccounts, onReview, onPreview, onExport, onIntro, onInsights, onRestore, backRef }: Props) {
+/** One scrolling page of labelled sections. Switches sit right on it; only real editors open their own page. */
+export function Settings({ accounts, onClose, onSaveAccounts, onReview, onPreview, onExport, onIntro, onInsights, onRestore, backRef }: Props) {
   const s = useStyles(mk);
   const { config } = useConfig();
-  const [page, setPage] = useState<Page>('home');
+  const [stack, setStack] = useState<Page[]>(['home']);
+  const page = stack[stack.length - 1];
+  const go = (p: Page) => setStack(x => [...x, p]);
+  const back = () => setStack(x => (x.length > 1 ? x.slice(0, -1) : x));
   const [msg, setMsg] = useState('');
   const [sure, setSure] = useState(false);
   const run = (kind: 'csv' | 'backup') => { try { setMsg(`Saved to Downloads: ${onExport(kind)}`); } catch (e: any) { setMsg(`Export failed: ${e?.message ?? 'unknown error'}`); } };
@@ -35,20 +44,33 @@ export function Settings({ accounts, onClose, onAccounts, onReview, onPreview, o
     setSure(false);
     try { const m = await onRestore(); setMsg(m || 'Restore cancelled'); } catch (e: any) { setMsg(`Restore failed: ${e?.message ?? 'unknown error'}`); }
   };
-  // Hardware Back steps from a page to this list; from the list itself App closes Settings.
-  backRef.current = () => { if (page === 'home') return false; setPage('home'); return true; };
+  // Hardware Back steps to the page before; from the first page App closes Settings.
+  backRef.current = () => { if (stack.length === 1) return false; back(); return true; };
   useEffect(() => () => { backRef.current = null; }, [backRef]);
   return (
     <View style={s.wrap}>
-      <Header title={TITLES[page]} onBack={() => (page === 'home' ? onClose() : setPage('home'))} />
+      <Header title={TITLES[page]} onBack={() => (stack.length === 1 ? onClose() : back())} />
       {page === 'home' && (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
-          <Slip>
-            <HomeList go={setPage} onAccounts={onAccounts} onInsights={onInsights} run={run} restoreTap={restoreTap} sure={sure} setMsg={setMsg} />
-          </Slip>
-          {!!msg && <Text style={[s.note, { marginTop: 12 }, /failed/.test(msg) && s.err]} accessibilityLiveRegion="polite">{msg}</Text>}
-          <Text style={s.foot}>Tally · everything stays on this phone</Text>
+          <Slip><StatusRow go={go} /></Slip>
+          <Section title="Money"><MoneyList go={go} onInsights={onInsights} accounts={accounts.length} /></Section>
+          <Section title="Tagging"><TaggingList go={go} /></Section>
+          <Section title="Capture"><CaptureList go={go} /></Section>
+          <Section title="Privacy and look"><LookList go={go} /></Section>
+          <Section title="Data" note={msg} err={/failed/.test(msg)}><DataList run={run} restoreTap={restoreTap} sure={sure} /></Section>
+          <Section title="Help"><HelpList go={go} /></Section>
+          <Pressable onPress={() => go('about')} accessibilityRole="button" accessibilityLabel={`About Tally, version ${APP_VERSION}`} style={s.about}>
+            <Mark size={30} />
+            <Text style={s.aboutName}>TALLY</Text>
+            <Text style={s.foot}>Version {APP_VERSION}</Text>
+          </Pressable>
         </ScrollView>
+      )}
+      {page === 'accounts' && (
+        <Page scroll={false}>
+          <Note>Change a balance to re-base it from now, e.g. after salary lands.</Note>
+          <AccountsEditor accounts={accounts} onSave={a => { onSaveAccounts(a); back(); }} cta="Save" />
+        </Page>
       )}
       {page === 'nightly' && <Nightly review={config.review} onChange={onReview} onPreview={onPreview} />}
       {page === 'organise' && <Organise />}
@@ -56,59 +78,111 @@ export function Settings({ accounts, onClose, onAccounts, onReview, onPreview, o
       {page === 'apps' && <Apps />}
       {page === 'budgets' && <Budgets />}
       {page === 'guide' && <Guide />}
+      {page === 'faq' && <Faq />}
+      {page === 'status' && <Status />}
       {page === 'recurring' && <Recurring accounts={accounts} />}
       {page === 'about' && <About onIntro={onIntro} />}
     </View>
   );
 }
 
-/** The one long receipt that lists every setting. Lives inside a Slip, so it reads paper colours. */
-function HomeList({ go, onAccounts, onInsights, run, restoreTap, sure, setMsg }: {
-  go: (p: Page) => void; onAccounts: () => void; onInsights: () => void; run: (k: 'csv' | 'backup') => void; restoreTap: () => void; sure: boolean; setMsg: (m: string) => void;
-}) {
+/** A heading on the desk, then a slip of rows. */
+function Section({ title, note, err, children }: { title: string; note?: string; err?: boolean; children: React.ReactNode }) {
   const s = useStyles(mk);
-  const t = useTheme();
-  const { config, setConfig } = useConfig();
-  const r = config.review;
+  return (
+    <View style={{ marginTop: 22 }}>
+      <Cap style={{ marginBottom: 8, marginLeft: 4 }}>{title}</Cap>
+      <Slip>{children}</Slip>
+      {!!note && <Text style={[s.note, { marginTop: 10, marginBottom: 0 }, err && s.err]} accessibilityLiveRegion="polite">{note}</Text>}
+    </View>
+  );
+}
+
+/** The one thing that matters most: can Tally see payments. Reads again whenever the app comes back to the front. */
+function StatusRow({ go }: { go: (p: Page) => void }) {
+  const read = () => Tally.hasAccess() && Tally.isTracking();
+  const [ok, setOk] = useState(read);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', x => { if (x === 'active') setOk(read()); });
+    return () => sub.remove();
+  }, []);
+  return <Row icon={ShieldCheck} label={ok ? 'Catching your payments' : 'Not catching payments'} sub={ok ? 'Notification access is on and tracking is on' : 'Something needs fixing. Tap to see what'} onPress={() => go('status')} last />;
+}
+
+function MoneyList({ go, onInsights, accounts }: { go: (p: Page) => void; onInsights: () => void; accounts: number }) {
+  const { config } = useConfig();
   const budgets = Object.values(config.budgets).filter(v => v > 0).length + Object.values(config.sectionBudgets).filter(v => v > 0).length;
+  return (
+    <View>
+      <Row icon={Wallet} label="Accounts and balances" value={`${accounts}`} onPress={() => go('accounts')} />
+      <Row icon={Repeat} label="Recurring payments" value={`${config.recurring.length || 'None'}`} onPress={() => go('recurring')} />
+      <Row icon={PiggyBank} label="Budgets and payday" value={`${budgets || 'None'}`} onPress={() => go('budgets')} />
+      <Row icon={BarChart3} label="Insights" onPress={onInsights} last />
+    </View>
+  );
+}
+
+function TaggingList({ go }: { go: (p: Page) => void }) {
+  const { config } = useConfig();
+  const r = config.review;
+  return (
+    <View>
+      <Row icon={LayoutGrid} label="Categories & sections" sub={`${config.tags.length} categories · ${config.sections.length} sections · ${config.groups.length} groups`} onPress={() => go('organise')} />
+      <Row icon={Bell} label="Nightly check" value={r.on ? `On · ${fmtTime(r.hour, r.minute)}` : 'Off'} onPress={() => go('nightly')} last />
+    </View>
+  );
+}
+
+function CaptureList({ go }: { go: (p: Page) => void }) {
   const [tracking, setTracking] = useState(() => Tally.isTracking());
   const setTrack = (on: boolean) => { Tally.setTracking(on); setTracking(on); };
   const [quick, setQuick] = useState(() => Tally.isQuickAdd());
   const setQuickOn = (on: boolean) => { Tally.setQuickAdd(on); setQuick(on); };
+  return (
+    <View>
+      <Row icon={Eye} label="Track from notifications" sub={tracking ? 'Payments are picked up from UPI and bank notifications' : 'Off: nothing new is recorded. Add payments by hand with the + button'} right={<Toggle value={tracking} onChange={setTrack} label="Track from notifications" />} />
+      <Row icon={Plus} label="Quick-add notification" sub="A standing notification that opens the Add sheet. It comes back if you swipe it away" right={<Toggle value={quick} onChange={setQuickOn} label="Quick-add notification" />} />
+      <Row icon={Smartphone} label="Payment apps" onPress={() => go('apps')} last />
+    </View>
+  );
+}
+
+function LookList({ go }: { go: (p: Page) => void }) {
+  const { config, setConfig } = useConfig();
+  const [msg, setMsg] = useState('');
   const setLock = async (on: boolean) => {
     if (on) {
       if ((await LocalAuth.getEnrolledLevelAsync().catch(() => 0)) === 0) { setMsg('Set a screen lock on this phone first'); return; }
       if (!(await authenticate('Turn on app lock'))) return;
     }
+    setMsg('');
     setConfig({ ...config, lock: on });
   };
   return (
     <View>
-      <Label first>Reminders</Label>
-      <Row icon={Bell} label="Nightly check" value={r.on ? `On · ${fmtTime(r.hour, r.minute)}` : 'Off'} onPress={() => go('nightly')} last />
-      <Label>Organise</Label>
-      <Row icon={LayoutGrid} label="Categories & sections" sub={`${config.tags.length} categories · ${config.sections.length} sections · ${config.groups.length} groups`} onPress={() => go('organise')} last />
-      <Label>Money</Label>
-      <Row icon={Wallet} label="Accounts and balances" onPress={onAccounts} />
-      <Row icon={Repeat} label="Recurring payments" value={`${config.recurring.length || 'None'}`} onPress={() => go('recurring')} />
-      <Row icon={PiggyBank} label="Budgets and payday" value={`${budgets || 'None'}`} onPress={() => go('budgets')} />
-      <Row icon={BarChart3} label="Insights" onPress={onInsights} />
-      <Row icon={Smartphone} label="Payment apps" onPress={() => go('apps')} last />
-      <Label>Capture</Label>
-      <Row icon={Eye} label="Track from notifications" sub={tracking ? 'Payments are picked up from UPI and bank notifications' : 'Off: nothing new is recorded. Add payments by hand with the + button'} right={<Toggle value={tracking} onChange={setTrack} label="Track from notifications" />} />
-      <Row icon={Plus} label="Quick-add notification" sub="A standing notification that opens the Add sheet. It comes back if you swipe it away" right={<Toggle value={quick} onChange={setQuickOn} label="Quick-add notification" />} last />
-      <Label>Data</Label>
+      <Row icon={EyeOff} label="Hide balances" sub="Balances are hidden each time you open the app. Tap the eye to show them" right={<Toggle value={config.hideBalances} onChange={on => setConfig({ ...config, hideBalances: on })} label="Hide balances" />} />
+      <Row icon={LockIcon} label="App lock" sub={msg || 'Fingerprint, face or phone PIN to open Tally'} right={<Toggle value={config.lock} onChange={setLock} label="App lock" />} />
+      <Row icon={Palette} label="Theme" value={config.theme === 'auto' ? 'Auto' : config.theme === 'dark' ? 'Dark' : 'Light'} onPress={() => go('theme')} last />
+    </View>
+  );
+}
+
+function DataList({ run, restoreTap, sure }: { run: (k: 'csv' | 'backup') => void; restoreTap: () => void; sure: boolean }) {
+  return (
+    <View>
       <Row icon={FileSpreadsheet} label="Export transactions" value="CSV" onPress={() => run('csv')} />
       <Row icon={Archive} label="Full backup" value="JSON" onPress={() => run('backup')} />
       <Row icon={RotateCcw} label={sure ? 'Tap again to replace everything' : 'Restore from backup'} onPress={restoreTap} last />
-      <Label>Privacy</Label>
-      <Row icon={EyeOff} label="Hide balances" sub="Balances are hidden each time you open the app. Tap the eye to show them" right={<Toggle value={config.hideBalances} onChange={on => setConfig({ ...config, hideBalances: on })} label="Hide balances" />} />
-      <Row icon={LockIcon} label="App lock" sub="Fingerprint, face or phone PIN to open Tally" right={<Toggle value={config.lock} onChange={setLock} label="App lock" />} last />
-      <Label>Appearance</Label>
-      <Row icon={Palette} label="Theme" value={config.theme === 'auto' ? 'Auto' : config.theme === 'dark' ? 'Dark' : 'Light'} onPress={() => go('theme')} last />
-      <Label>Help</Label>
-      <Row icon={BookOpen} label="Setup guide" onPress={() => go('guide')} />
-      <Row icon={Info} label="About Tally" onPress={() => go('about')} last />
+    </View>
+  );
+}
+
+function HelpList({ go }: { go: (p: Page) => void }) {
+  return (
+    <View>
+      <Row icon={BookOpen} label="Setup guide" sub="Step by step: access, apps, tagging" onPress={() => go('guide')} />
+      <Row icon={CircleHelp} label="FAQ and fixes" sub="Missing payments, restricted setting, balances, cards" onPress={() => go('faq')} />
+      <Row icon={Info} label="About and privacy" sub="Version, what is stored, source" onPress={() => go('about')} last />
     </View>
   );
 }

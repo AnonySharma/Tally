@@ -27,7 +27,7 @@ export function Badge({ name, kind, size = 44 }: { name: string; kind: AccountKi
 }
 
 /** Tap your banks, then type today's balance in each. Changing a balance re-bases it from now. */
-export function AccountsEditor({ accounts, onSave, cta, maxHeight, fill }: { accounts: Account[]; onSave: (a: Account[]) => void; cta: string; maxHeight?: number; fill?: boolean }) {
+export function AccountsEditor({ accounts, onSave, cta }: { accounts: Account[]; onSave: (a: Account[]) => void; cta: string }) {
   const s = useStyles(mk);
   const t = useTheme();
   const [rows, setRows] = useState<Draft[]>(() => accounts.map(toDraft));
@@ -53,8 +53,8 @@ export function AccountsEditor({ accounts, onSave, cta, maxHeight, fill }: { acc
     }));
   };
   return (
-    <View style={fill ? { flex: 1 } : undefined}>
-      <ScrollView style={fill ? { flex: 1 } : { maxHeight: maxHeight ?? 420, flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
+    <View style={{ flex: 1 }}>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
         <Cap style={s.label}>{rows.length ? 'Today’s balances' : 'Your accounts'}</Cap>
         {rows.length === 0 && <View style={s.empty}><Text style={s.emptyText}>Add at least one bank or cash below.</Text></View>}
         {rows.map(r => {

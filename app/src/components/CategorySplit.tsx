@@ -50,7 +50,7 @@ export function CategorySplit({ amount, onBack, onDone }: { amount: number; onBa
         );
       })}
       <Text style={[s.status, left !== 0 && rows.length > 0 && { color: left < 0 ? t.danger : t.accent }]} accessibilityLiveRegion="polite">{status}</Text>
-      <TagGrid compact maxHeight={190} onPick={add} />
+      <TagGrid compact onPick={add} />
       <Btn label={ok ? `Save split · ${rupees(amount)}` : 'Split must add up'} disabled={!ok} style={{ marginTop: 12 }}
         a11y={ok ? `Save split of ${rupees(amount)}` : `Split must add up. ${status}`} onPress={() => onDone(rows.map(r => ({ tag: r.tag, amount: round2(num(r)) })))} />
     </View>

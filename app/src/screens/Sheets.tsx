@@ -8,7 +8,6 @@ import { Keypad, pressKey } from '../components/Keypad';
 import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
 import { CategorySplit, SplitLink } from '../components/CategorySplit';
-import { AccountsEditor } from '../components/AccountsEditor';
 import { guessAccount } from '../accounts';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { rupees } from '../format';
@@ -122,7 +121,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
             <Cap style={s.label}>Paid from</Cap>
             <AccountRow accounts={accounts} value={account} onChange={setAccount} highlight />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}><Cap style={s.label}>Category{suggest ? '  ✦ remembered' : ''}</Cap>{name.length > 1 && <AskEvery merchant={name} />}</View>
-            <TagGrid compact maxHeight={236} selected={tag || null} suggest={suggest} tab={tab} onTab={setTab} onPick={setTag} />
+            <TagGrid compact selected={tag || null} suggest={suggest} tab={tab} onTab={setTab} onPick={setTag} />
             {!group && <SplitLink disabled={!account || !amount} onPress={() => setStep('cats')} />}
           </ScrollView>
           <Rule style={{ marginVertical: 6 }} />
@@ -168,22 +167,11 @@ export function EditSheet({ txn, accounts, onClose, onPick }: { txn: Txn | null;
             <Cap style={s.label}>Paid from</Cap>
             <AccountRow accounts={accounts} value={account} onChange={setAccount} />
             <Cap style={s.label}>{txn.parts ? 'Category (picking one replaces the split)' : 'Category'}</Cap>
-            <TagGrid compact maxHeight={236} selected={txn.parts ? null : txn.tag} onPick={x => onPick(x, account, note, money(txn), false)} />
+            <TagGrid compact selected={txn.parts ? null : txn.tag} onPick={x => onPick(x, account, note, money(txn), false)} />
             <View style={{ height: 6 }} />
           </ScrollView>
         </View>
       )}
-    </Sheet>
-  );
-}
-
-export function AccountsSheet({ visible, accounts, onClose, onSave }: { visible: boolean; accounts: Account[]; onClose: () => void; onSave: (a: Account[]) => void }) {
-  const s = useStyles(mk);
-  return (
-    <Sheet visible={visible} onClose={onClose}>
-      <View style={s.head}><Cap style={{ flex: 1 }}>Your accounts</Cap><IconBtn icon={X} label="Close" onPress={onClose} /></View>
-      <Text style={s.sub}>Change a balance to re-base it from now, e.g. after salary lands.</Text>
-      {visible && <AccountsEditor accounts={accounts} onSave={onSave} cta="Save" maxHeight={300} />}
     </Sheet>
   );
 }
