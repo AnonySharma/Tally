@@ -78,8 +78,8 @@ class ParserTest {
     assertEquals("Bank", t.app)
   }
   @Test fun phoneNumberIsNotAMerchant() {
-    val t = p("com.google.android.apps.messaging", "Alert", "Rs.120 debited from A/c XX1234. To block UPI SMS BLOCK 1234 to 9215676766")!!
-    assertNotEquals("9215676766", t.merchant)
+    val t = p("com.google.android.apps.messaging", "Alert", "Rs.120 debited from A/c XX1234. To block UPI SMS BLOCK 1234 to 9876543210")!!
+    assertNotEquals("9876543210", t.merchant)
   }
 
   private fun row(app: String, amount: Double, ts: Long, ref: String? = null) =
