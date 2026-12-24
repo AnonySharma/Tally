@@ -34,7 +34,7 @@ export function Nightly({ today, txns, accounts, preview, onEdit, onAdd, onDone,
           <Cap>Does a balance look off?</Cap>
           <Text style={s.hint}>Tap the pencil and set what your bank app shows.</Text>
           <Rule style={{ marginVertical: 10 }} />
-          <BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} showTotal={false} onEditStart={kb.reveal} />
+          <BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} showTotal={false} />
         </Slip>
         <Pressable onPress={onAdd} style={s.add} accessibilityRole="button" accessibilityLabel="Add a cash or missed spend">
           <Plus size={18} color={th.link} strokeWidth={2.6} /><Text style={s.addText}>Cash or missed spend</Text>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Keyboard, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AppState, Keyboard, Modal, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 type ViewRef = React.ComponentRef<typeof View>;
 import { Text, TextInput } from '../ui';
@@ -15,7 +15,7 @@ import { rupees } from '../format';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Badge } from './AccountsEditor';
 
-type Props = { accounts: Account[]; txns: Txn[]; onUpdate: (id: string, balance: number) => void; showTotal?: boolean; onEditStart?: (row: ViewRef) => void };
+type Props = { accounts: Account[]; txns: Txn[]; onUpdate: (id: string, balance: number) => void; showTotal?: boolean };
 
 /**
  * Keeps a row that is being edited above the keyboard. `box` goes on the view that holds the scroller, `onScroll` tracks the
@@ -79,7 +79,7 @@ function Figure({ shown, text, style, ...rest }: { shown: boolean; text: string;
 }
 
 /** One card per account: name on the left, live balance on the right (tap it to correct it), and an eye to show or hide it. */
-export function BalanceCards({ accounts, txns, onUpdate, showTotal = true, onEditStart }: Props) {
+export function BalanceCards({ accounts, txns, onUpdate, showTotal = true }: Props) {
   const s = useStyles(mk);
   const { config } = useConfig();
   const [all, setAll] = useState(!config.hideBalances);
@@ -122,7 +122,7 @@ export function BalanceCards({ accounts, txns, onUpdate, showTotal = true, onEdi
           <Figure shown={all} text={rupees(safe.perDay)} style={s.totalAmt} />
         </View>
       )}
-      <Stack accounts={accounts} txns={txns} shownOf={shownOf} onEye={toggleOne} onUpdate={onUpdate} onEditStart={onEditStart} />
+      <Stack accounts={accounts} txns={txns} shownOf={shownOf} onEye={toggleOne} onUpdate={onUpdate} />
     </View>
   );
 }
@@ -141,54 +141,80 @@ const SOFT = 'rgba(255,255,255,0.72)';
 const figureOf = (a: Account, txns: Txn[]) => (isCard(a) ? cycleSpend(a, txns, Date.now()) : balanceOf(a, txns));
 const kindLabel = (a: Account) => (a.kind === 'cash' ? 'CASH' : isCard(a) ? 'CREDIT CARD · THIS CYCLE' : 'BANK ACCOUNT');
 
-/** Every account as a card in a stack: the chosen one in front, the rest peeking out above it with their amounts. Tap one behind to bring it forward. */
-function Stack({ accounts, txns, shownOf, onEye, onUpdate, onEditStart }: { accounts: Account[]; txns: Txn[]; shownOf: (id: string) => boolean; onEye: (id: string) => void; onUpdate: Props['onUpdate']; onEditStart?: Props['onEditStart'] }) {
+/**
+ * Accounts as cards in a wallet: they keep their order, each showing a strip with its amount. Tapping one lifts it out of the
+ * wallet as a pop-up over a dimmed backdrop; tapping the backdrop (or Back) puts it back.
+ */
+function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account[]; txns: Txn[]; shownOf: (id: string) => boolean; onEye: (id: string) => void; onUpdate: Props['onUpdate'] }) {
   const s = useStyles(mk);
-  const [front, setFront] = useState(accounts[0]?.id);
-  const f = accounts.find(a => a.id === front) ?? accounts[0];
-  if (!f) return null;
-  const behind = accounts.filter(a => a.id !== f.id);
+  const [open, setOpen] = useState<string | null>(null);
+  const opened = accounts.find(a => a.id === open);
   return (
     <View style={s.stack}>
-      {behind.map((a, i) => {
+      {accounts.map((a, i) => {
         const [c1, c2] = faces(a.name, a.kind);
         const Icon = iconOf(a);
-        const shown = shownOf(a.id);
+        const last = i === accounts.length - 1;
         return (
-          <Pressable key={a.id} onPress={() => { Haptics.selectionAsync().catch(() => {}); setFront(a.id); }} accessibilityRole="button" accessibilityLabel={`Show ${a.name}`}
-            style={[s.strip, { marginHorizontal: (behind.length - i) * 6, zIndex: i }]}>
+          <Pressable key={a.id} onPress={() => { Haptics.selectionAsync().catch(() => {}); setOpen(a.id); }} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`}
+            style={[s.strip, { zIndex: i }, last && s.stripLast]}>
             <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
             <View style={s.stripRow}>
               {Icon && <Icon size={15} color={SOFT} strokeWidth={2.2} />}
               <Text style={s.stripName} numberOfLines={1}>{a.name}</Text>
-              <Text style={s.stripAmt} numberOfLines={1}>{shown ? rupees(figureOf(a, txns)) : MASK}</Text>
+              <Text style={s.stripAmt} numberOfLines={1}>{shownOf(a.id) ? rupees(figureOf(a, txns)) : MASK}</Text>
             </View>
           </Pressable>
         );
       })}
-      <Face key={f.id} a={f} bal={figureOf(f, txns)} shown={shownOf(f.id)} onEye={() => onEye(f.id)} onUpdate={onUpdate} onEditStart={onEditStart} />
+      {opened && <Popup onClose={() => setOpen(null)}><Face a={opened} bal={figureOf(opened, txns)} shown={shownOf(opened.id)} onEye={() => onEye(opened.id)} onUpdate={onUpdate} /></Popup>}
     </View>
   );
 }
 
-function Face({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate']; onEditStart?: Props['onEditStart'] }) {
+/** A card lifted out of the wallet: the backdrop fades in while the card rises and grows into place. Closing plays it backwards. */
+function Popup({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   const s = useStyles(mk);
-  const row = useRef<ViewRef>(null);
+  const p = useSharedValue(0);
+  const closing = useRef(false);
+  useEffect(() => { p.value = withTiming(1, { duration: 240 }); }, [p]);
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    Keyboard.dismiss();
+    p.value = withTiming(0, { duration: 170 });
+    setTimeout(onClose, 170);
+  };
+  const back = useAnimatedStyle(() => ({ opacity: p.value }));
+  const card = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: interpolate(p.value, [0, 1], [40, 0]) }, { scale: interpolate(p.value, [0, 1], [0.92, 1]) }] }));
+  return (
+    <Modal transparent animationType="none" statusBarTranslucent onRequestClose={close}>
+      <View style={s.popWrap}>
+        <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, back]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Close card" />
+        </Animated.View>
+        <Animated.View style={[s.popCard, card]}>{children}</Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
+function Face({ a, bal, shown, onEye, onUpdate }: { a: Account; bal: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate'] }) {
+  const s = useStyles(mk);
   const card = isCard(a);
   const Icon = iconOf(a);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [c1, c2] = faces(a.name, a.kind);
   // A hidden balance stays hidden while it is being corrected: the box starts empty rather than leaking the figure.
-  const open = () => { setText(shown ? String(Math.round(bal * 100) / 100) : ''); setEditing(true); if (row.current) onEditStart?.(row.current); };
+  const open = () => { setText(shown ? String(Math.round(bal * 100) / 100) : ''); setEditing(true); };
   const save = () => {
     const n = Number(text.replace(/[^0-9.\-]/g, ''));
     if (Number.isFinite(n) && text.trim()) { onUpdate(a.id, Math.round(n * 100) / 100); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }
     setEditing(false);
   };
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={{ zIndex: 99 }}>
-      <View ref={row} collapsable={false} style={s.face}>
+    <View style={s.face}>
         <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={['rgba(255,255,255,0.16)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.7, y: 0.7 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
         <View style={s.faceTop}>
@@ -218,8 +244,7 @@ function Face({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal
             </Pressable>
           )}
         </View>
-      </View>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -240,6 +265,10 @@ const mk = (t: Theme) => StyleSheet.create({
   safeSub: { color: t.dim, fontSize: 11.5, marginTop: 3 },
   stack: { marginTop: 10, marginBottom: 6 },
   strip: { height: PEEK + 14, marginBottom: -14, borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden', paddingHorizontal: 16, justifyContent: 'flex-start', paddingTop: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)' },
+  popWrap: { flex: 1, justifyContent: 'flex-start', paddingTop: '26%', paddingHorizontal: 20 },
+  backdrop: { backgroundColor: 'rgba(0,0,0,0.62)' },
+  popCard: { shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 16 },
+  stripLast: { marginBottom: 0, borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
   stripRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stripName: { flex: 1, color: 'rgba(255,255,255,0.92)', fontSize: 13.5, fontWeight: '700' },
   stripAmt: { color: SOFT, fontSize: 13.5, fontFamily: mono, fontWeight: '700' },

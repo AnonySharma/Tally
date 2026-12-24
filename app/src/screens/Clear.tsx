@@ -128,7 +128,7 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onSettings, onIns
             </View>
             <Slip style={s.slip}><TodayBill todays={todays} onEdit={onEdit} /></Slip>
             {bill && <Slip style={s.slip}><BillLink label={bill.label} spent={bill.spent} onPress={onSummary} /></Slip>}
-            <Slip style={s.slip}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} onEditStart={kb.reveal} /></Slip>
+            <Slip style={s.slip}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} /></Slip>
             {rows.length > 0 && <Slip style={s.slip}><BudgetsBill rows={rows} /></Slip>}
             {earlier.length > 0 && <Cap style={s.section}>Earlier · tap to fix a tag</Cap>}
           </View>
