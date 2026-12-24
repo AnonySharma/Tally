@@ -7,7 +7,7 @@ import Animated, { FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTi
 import { Check, Eye, EyeOff, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { balanceOf } from '../accounts';
+import { balanceOf, cycleSpend, isCard, liquid, safePerDay } from '../accounts';
 import { useConfig } from '../config';
 import { rupees } from '../format';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
@@ -88,7 +88,8 @@ export function BalanceCards({ accounts, txns, onUpdate, showTotal = true, onEdi
     const sub = AppState.addEventListener('change', st => { if (st === 'background') { setAll(false); setSome(new Set()); } });
     return () => sub.remove();
   }, [config.hideBalances]);
-  const total = accounts.reduce((n, a) => n + balanceOf(a, txns), 0);
+  const total = liquid(accounts, txns);
+  const safe = showTotal ? safePerDay(config.payday, accounts, txns, Date.now()) : null;
   const toggleAll = () => { Haptics.selectionAsync().catch(() => {}); setAll(!all); setSome(new Set()); };
   const toggleOne = (id: string) => {
     Haptics.selectionAsync().catch(() => {});
@@ -110,8 +111,17 @@ export function BalanceCards({ accounts, txns, onUpdate, showTotal = true, onEdi
           </View>
         </View>
       )}
+      {safe && (
+        <View style={s.safe} accessible accessibilityLabel={all ? `About ${rupees(safe.perDay)} a day is safe to spend for ${safe.days} days until payday` : 'Safe to spend per day, hidden'}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.totalLabel}>SAFE PER DAY</Text>
+            <Text style={s.safeSub}>{safe.days} day{safe.days > 1 ? 's' : ''} to payday{safe.due > 0 ? ' · after card bills' : ''} · a rough guess, income is not tracked</Text>
+          </View>
+          <Figure shown={all} text={rupees(safe.perDay)} style={s.totalAmt} />
+        </View>
+      )}
       <View>
-        {accounts.map((a, i) => <Card key={a.id} a={a} bal={balanceOf(a, txns)} shown={shownOf(a.id)} onEye={() => toggleOne(a.id)} onUpdate={onUpdate} onEditStart={onEditStart} />)}
+        {accounts.map((a, i) => <Card key={a.id} a={a} bal={isCard(a) ? cycleSpend(a, txns, Date.now()) : balanceOf(a, txns)} shown={shownOf(a.id)} onEye={() => toggleOne(a.id)} onUpdate={onUpdate} onEditStart={onEditStart} />)}
       </View>
     </View>
   );
@@ -121,6 +131,7 @@ function Card({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal
   const s = useStyles(mk);
   const row = useRef<ViewRef>(null);
   const t = useTheme();
+  const card = isCard(a);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   // A hidden balance stays hidden while it is being corrected: the box starts empty rather than leaking the figure.
@@ -132,11 +143,11 @@ function Card({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal
   };
   return (
     <Animated.View entering={FadeIn.duration(180)}>
-      <View ref={row} collapsable={false} style={s.card}>
+      <View ref={row} collapsable={false} style={[s.card, card && !!(a.cap || a.goal) && shown && { borderBottomWidth: 0 }]}>
         <Badge name={a.name} kind={a.kind} size={36} />
         <View style={{ flex: 1 }}>
           <Text style={s.name} numberOfLines={1}>{a.name}</Text>
-          <Text style={s.kind}>{a.kind === 'cash' ? 'Cash in hand' : 'Bank account'}</Text>
+          <Text style={s.kind}>{a.kind === 'cash' ? 'Cash in hand' : card ? 'Credit card · this cycle' : 'Bank account'}</Text>
         </View>
         {editing ? (
           <View style={s.editRow}>
@@ -147,18 +158,42 @@ function Card({ a, bal, shown, onEye, onUpdate, onEditStart }: { a: Account; bal
           </View>
         ) : (
           <>
-            <Pressable onPress={open} style={s.balTap} accessibilityRole="button" accessibilityLabel={shown ? `${a.name} balance ${rupees(bal)}. Tap to change` : `${a.name} balance hidden. Tap to change`}>
+            <Pressable onPress={card ? undefined : open} disabled={card} style={s.balTap} accessibilityRole={card ? 'text' : 'button'} accessibilityLabel={card ? (shown ? `${a.name} spent ${rupees(bal)} this cycle` : `${a.name} spend hidden`) : shown ? `${a.name} balance ${rupees(bal)}. Tap to change` : `${a.name} balance hidden. Tap to change`}>
               <Figure shown={shown} text={rupees(bal)} style={[s.bal, shown && bal < 0 && { color: t.danger }]} numberOfLines={1} adjustsFontSizeToFit />
             </Pressable>
             <EyeToggle shown={shown} onPress={onEye} label={shown ? `Hide ${a.name} balance` : `Show ${a.name} balance`} />
           </>
         )}
       </View>
+      {card && shown && !!(a.cap || a.goal) && (
+        <View style={s.bars}>
+          {!!a.cap && <Meter label="Card limit" value={bal} of={a.cap} color={bal >= a.cap ? t.danger : t.accent} />}
+          {!!a.goal && <Meter label="Goal" value={bal} of={a.goal} color={bal >= a.goal ? t.ok : t.accent} />}
+        </View>
+      )}
     </Animated.View>
   );
 }
 
+/** A thin progress bar with "₹spent of ₹target" beneath. */
+function Meter({ label, value, of, color }: { label: string; value: number; of: number; color: string }) {
+  const s = useStyles(mk);
+  const pct = Math.min(1, value / of);
+  return (
+    <View style={{ marginTop: 6 }} accessible accessibilityLabel={`${label}: ${rupees(value)} of ${rupees(of)}`}>
+      <View style={s.track}><View style={[s.fill, { width: `${Math.round(pct * 100)}%`, backgroundColor: color }]} /></View>
+      <Text style={s.meterText}>{label} · {rupees(value)} of {rupees(of)}{value >= of ? (label === 'Goal' ? ' · reached' : ' · over') : ` · ${rupees(of - value)} left`}</Text>
+    </View>
+  );
+}
+
 const mk = (t: Theme) => StyleSheet.create({
+  safe: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.line2 },
+  safeSub: { color: t.dim, fontSize: 11.5, marginTop: 3 },
+  bars: { paddingBottom: 10, paddingLeft: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
+  track: { height: 5, borderRadius: 3, backgroundColor: t.fill, overflow: 'hidden' },
+  fill: { height: 5, borderRadius: 3 },
+  meterText: { color: t.dim, fontSize: 11.5, fontFamily: mono, marginTop: 3 },
   total: { borderBottomWidth: 1, borderBottomColor: t.line2, paddingBottom: 8 },
   totalLabel: { color: t.accent, fontSize: 11.5, fontFamily: mono, fontWeight: '700', letterSpacing: 2 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },

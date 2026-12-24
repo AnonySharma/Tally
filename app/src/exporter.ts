@@ -36,8 +36,10 @@ export function parseBackup(text: string): { txns: Txn[]; accounts: Account[]; c
   let d: any;
   try { d = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('That file is not valid JSON'); }
   if (d?.app !== 'tally' || !Array.isArray(d.txns) || !Array.isArray(d.accounts)) throw new Error('That is not a Tally backup');
+  const day = (n: unknown) => (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 28 ? (n as number) : 1);
   const accounts = d.accounts.filter((a: any) => a && typeof a.id === 'string' && typeof a.name === 'string' && Number.isFinite(a.base))
-    .map((a: any): Account => ({ id: a.id, name: a.name, kind: a.kind === 'cash' ? 'cash' : 'bank', base: a.base, asOf: Number.isFinite(a.asOf) ? a.asOf : 0,
+    .map((a: any): Account => ({ id: a.id, name: a.name, kind: a.kind === 'cash' || a.kind === 'card' ? a.kind : 'bank', base: a.base, asOf: Number.isFinite(a.asOf) ? a.asOf : 0,
+      ...(a.kind === 'card' ? { cycle: day(a.cycle), ...(a.cap > 0 ? { cap: a.cap } : {}), ...(a.goal > 0 ? { goal: a.goal } : {}) } : {}),
       ...(Array.isArray(a.marks) ? { marks: a.marks.filter((m: any) => m && Number.isFinite(m.ts) && Number.isFinite(m.base)).map((m: any) => ({ ts: m.ts, base: m.base })) } : {}) }));
   // No config in the file means "keep the one on this phone", not "reset to defaults".
   const config = d.config && typeof d.config === 'object' && Array.isArray(d.config.tags) ? d.config : null;

@@ -1,4 +1,4 @@
-import type { Account, Txn } from '../modules/tally-capture/src';
+import type { Account, AccountKind, Txn } from '../modules/tally-capture/src';
 
 /** Base balance minus every payment made from the account since the balance was set. (Credits aren't tracked: re-set the balance after salary.) */
 /** What this payment really cost me: my share, less anything refunded. */
@@ -18,6 +18,41 @@ export const debit = (t: Txn) => t.amount - (t.refund ?? 0) - (t.settled ? t.amo
 
 export const balanceOf = (a: Account, txns: Txn[]) =>
   a.base - txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + debit(t), 0);
+
+export const isCard = (a: Account) => a.kind === 'card';
+/** Money actually held: banks and cash. A card's spending is owed later, so it never lowers a balance. */
+export const liquid = (accounts: Account[], txns: Txn[]) => accounts.filter(a => !isCard(a)).reduce((n, a) => n + balanceOf(a, txns), 0);
+
+const lastDay = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
+/** Midnight on the latest `day` of the month that is not after `now` (a 31st clamps to the end of shorter months). */
+export function cycleStart(day: number, now: number): number {
+  const d = new Date(now);
+  const on = (y: number, m: number) => new Date(y, m, Math.min(day, lastDay(y, m))).getTime();
+  const here = on(d.getFullYear(), d.getMonth());
+  return here <= now ? here : on(d.getFullYear(), d.getMonth() - 1);
+}
+/** What was put on a card since its statement cycle began: `debit`, so refunds come off. */
+export const cycleSpend = (a: Account, txns: Txn[], now: number) => {
+  const from = cycleStart(a.cycle ?? 1, now);
+  return txns.filter(t => t.account === a.id && t.ts >= from && t.ts <= now).reduce((s, t) => s + debit(t), 0);
+};
+
+export type Safe = { perDay: number; days: number; free: number; due: number };
+/**
+ * A rough "safe to spend per day until payday": money held, less what the cards will ask for, spread over the days left. Income is not
+ * tracked, so this only knows today's balances; null when there is no payday or no account holding money.
+ */
+export function safePerDay(payday: number, accounts: Account[], txns: Txn[], now: number): Safe | null {
+  if (!(payday >= 1 && payday <= 31) || !accounts.some(a => !isCard(a))) return null;
+  const d = new Date(now);
+  const at = (m: number) => new Date(d.getFullYear(), m, Math.min(payday, lastDay(d.getFullYear(), m))).getTime();
+  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const next = at(d.getMonth()) > today ? at(d.getMonth()) : at(d.getMonth() + 1);
+  const days = Math.max(1, Math.round((next - today) / 86400000));
+  const due = accounts.filter(isCard).reduce((n, a) => n + cycleSpend(a, txns, now), 0);
+  const free = liquid(accounts, txns) - due;
+  return { perDay: Math.max(0, Math.floor(free / days)), days, free, due };
+}
 
 /**
  * What each account held right after each payment, worked out afterwards: the balance as last set before the payment, less what went out
@@ -57,7 +92,7 @@ const BRANDS: [RegExp, string][] = [
 ];
 const FALLBACK = ['#34d399', '#a78bfa', '#2dd4bf', '#f472b6', '#fbbf24', '#60a5fa'];
 /** A recognisable colour + monogram per bank, so accounts are told apart at a glance. */
-export function bankStyle(name: string, kind: 'bank' | 'cash'): { color: string; mono: string } {
+export function bankStyle(name: string, kind: AccountKind): { color: string; mono: string } {
   if (kind === 'cash') return { color: '#34d399', mono: '₹' };
   const hit = BRANDS.find(([re]) => re.test(name));
   const h = [...name].reduce((n, c) => n + c.charCodeAt(0), 0);

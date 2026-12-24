@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Check, Landmark, Wallet } from 'lucide-react-native';
+import { Check, CreditCard, Landmark, Wallet } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { Account } from '../../modules/tally-capture/src';
 import { useStyles, useTheme, type Theme } from '../theme';
@@ -13,7 +13,7 @@ export function AccountRow({ accounts, value, onChange, highlight }: { accounts:
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row} style={{ flexGrow: 0 }}>
       {accounts.map(a => {
-        const on = a.id === value, Icon = a.kind === 'cash' ? Wallet : Landmark;
+        const on = a.id === value, Icon = a.kind === 'cash' ? Wallet : a.kind === 'card' ? CreditCard : Landmark;
         return (
           <Pressable key={a.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Paid from ${a.name}`}
             onPress={() => { Haptics.selectionAsync().catch(() => {}); onChange(a.id); }}

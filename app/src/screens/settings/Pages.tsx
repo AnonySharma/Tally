@@ -161,7 +161,27 @@ export function Budgets() {
     <Page>
       <Seg options={[{ id: 'sec' as const, label: 'Sections' }, { id: 'cat' as const, label: 'Categories' }]} value={kind} onChange={setKind} style={{ marginBottom: 12 }} />
       <Slip><BudgetList kind={kind} total={total} /></Slip>
+      <Slip style={{ marginTop: 12 }}><Payday /></Slip>
     </Page>
+  );
+}
+
+/** The day the salary arrives. The home screen counts down to it for "safe per day". */
+function Payday() {
+  const s = useStyles(mk); const t = useTheme();
+  const { config, setConfig } = useConfig();
+  const set = (v: string) => {
+    const n = parseInt(v.replace(/\D/g, ''), 10);
+    setConfig({ ...config, payday: n >= 1 && n <= 31 ? n : 0 });
+  };
+  return (
+    <View>
+      <Text style={s.lead}>Set the day your salary arrives and the home screen shows a safe amount to spend each day until then. It only knows today's balances (not money coming in), minus what your credit cards will ask for, so treat it as a guess.</Text>
+      <View style={[s.budgetRow, { borderBottomWidth: 0 }]}>
+        <View style={{ flex: 1 }}><Text style={s.rowLabel}>Payday</Text><Text style={s.sub}>Day of the month, 1 to 31</Text></View>
+        <TextInput defaultValue={config.payday ? String(config.payday) : ''} onChangeText={set} keyboardType="number-pad" maxLength={2} placeholder="Not set" placeholderTextColor={t.faint} accessibilityLabel="Payday, day of the month" style={[s.input, { width: 108, textAlign: 'right', fontFamily: mono }]} />
+      </View>
+    </View>
   );
 }
 

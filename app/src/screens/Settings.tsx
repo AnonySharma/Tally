@@ -20,7 +20,7 @@ type Props = {
   backRef: React.MutableRefObject<(() => boolean) | null>;
 };
 
-const TITLES: Record<Page, string> = { home: 'Settings', nightly: 'Nightly check', organise: 'Categories & sections', budgets: 'Monthly budgets', recurring: 'Recurring payments', guide: 'Setup guide', about: 'About Tally', theme: 'Theme', apps: 'Payment apps' };
+const TITLES: Record<Page, string> = { home: 'Settings', nightly: 'Nightly check', organise: 'Categories & sections', budgets: 'Budgets and payday', recurring: 'Recurring payments', guide: 'Setup guide', about: 'About Tally', theme: 'Theme', apps: 'Payment apps' };
 
 /** Everything configurable lives here: a list, and one page per setting. */
 export function Settings({ accounts, onClose, onAccounts, onReview, onPreview, onExport, onIntro, onInsights, onRestore, backRef }: Props) {
@@ -91,7 +91,7 @@ function HomeList({ go, onAccounts, onInsights, run, restoreTap, sure, setMsg }:
       <Label>Money</Label>
       <Row icon={Wallet} label="Accounts and balances" onPress={onAccounts} />
       <Row icon={Repeat} label="Recurring payments" value={`${config.recurring.length || 'None'}`} onPress={() => go('recurring')} />
-      <Row icon={PiggyBank} label="Monthly budgets" value={`${budgets || 'None'}`} onPress={() => go('budgets')} />
+      <Row icon={PiggyBank} label="Budgets and payday" value={`${budgets || 'None'}`} onPress={() => go('budgets')} />
       <Row icon={BarChart3} label="Insights" onPress={onInsights} />
       <Row icon={Smartphone} label="Payment apps" onPress={() => go('apps')} last />
       <Label>Capture</Label>

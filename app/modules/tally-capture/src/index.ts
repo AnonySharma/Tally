@@ -27,7 +27,9 @@ export type Txn = {
 };
 
 /** `marks` are the earlier (time, balance) entries, kept each time a balance is re-set so past balances can be worked out later. */
-export type Account = { id: string; name: string; kind: 'bank' | 'cash'; base: number; asOf: number; marks?: { ts: number; base: number }[] };
+export type AccountKind = 'bank' | 'cash' | 'card';
+/** A credit card has no balance: `cycle` is the day its statement starts (1-28), `cap` a self-set limit per cycle and `goal` an optional spend to reach per cycle (a lounge or fee-waiver threshold). */
+export type Account = { id: string; name: string; kind: AccountKind; base: number; asOf: number; marks?: { ts: number; base: number }[]; cycle?: number; cap?: number; goal?: number };
 
 interface TallyNative {
   list(): string;

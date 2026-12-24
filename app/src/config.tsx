@@ -13,7 +13,7 @@ export type Hint = { contains: string; tag: string };
 /** `other` is the id of this section's catch-all category ("Other"). `null` means the user removed it; `undefined` means not migrated yet. */
 export type Section = { id: string; name: string; tags: string[]; other?: string | null; /** Not spending: transfers, EMI, card bills. Left out of totals unless asked for. */ moves?: boolean };
 export type Review = { on: boolean; hour: number; minute: number; takeover: boolean; doneDay: string };
-export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean; /** Monthly limit per category id, in rupees. */ budgets: Record<string, number>; /** Ask for fingerprint / PIN when opening the app. */ lock: boolean; /** Fixed monthly payments (rent, EMI) added automatically. */ recurring: Recurring[]; /** Monthly limit per section id, in rupees: all its categories together. */ sectionBudgets: Record<string, number>; /** How many people a group bill is usually split between: by split-group name, and '' for the last one used. */ groupPeople: Record<string, number>; /** Account balances are hidden behind an eye icon each time the app opens (on unless switched off). */ hideBalances: boolean; /** Places (see `placeKey`) where no category is suggested: the tag queue always asks fresh. */ askEvery: string[] };
+export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean; /** Monthly limit per category id, in rupees. */ budgets: Record<string, number>; /** Ask for fingerprint / PIN when opening the app. */ lock: boolean; /** Fixed monthly payments (rent, EMI) added automatically. */ recurring: Recurring[]; /** Monthly limit per section id, in rupees: all its categories together. */ sectionBudgets: Record<string, number>; /** How many people a group bill is usually split between: by split-group name, and '' for the last one used. */ groupPeople: Record<string, number>; /** Account balances are hidden behind an eye icon each time the app opens (on unless switched off). */ hideBalances: boolean; /** Places (see `placeKey`) where no category is suggested: the tag queue always asks fresh. */ askEvery: string[]; /** Day of the month the salary arrives (1-31), 0 when not set: the home screen's safe-per-day counts down to it. */ payday: number };
 export type Recurring = { id: string; name: string; amount: number; tag: string; account: string | null; /** Day of month, 1-28. */ day: number; /** 'YYYY-MM' it last posted. */ last: string };
 
 /** Icon keys are what the NotebookLM prompt is allowed to return. */
@@ -520,7 +520,7 @@ export function withoutCats(c: Config, ids: string[]): Config {
 export const moveTags = (c: { sections: Section[] }): Set<string> => new Set(c.sections.filter((s) => s.moves).flatMap((s) => s.tags));
 
 export const DEFAULT_REVIEW: Review = { on: false, hour: 22, minute: 30, takeover: true, doneDay: '' };
-export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {}, lock: false, recurring: [], sectionBudgets: {}, groupPeople: {}, hideBalances: true, askEvery: [] };
+export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {}, lock: false, recurring: [], sectionBudgets: {}, groupPeople: {}, hideBalances: true, askEvery: [], payday: 0 };
 
 /** Sections as saved, or (config from before sections existed) the default layout, with any category it doesn't place put in "More". */
 function sectionsFor(tags: Cat[], saved: Section[] | undefined): Section[] {
@@ -556,6 +556,7 @@ export function parseConfig(json: string): Config {
     budgets: money(c.budgets), sectionBudgets: money(c.sectionBudgets),
     lock: c.lock === true, hideBalances: c.hideBalances !== false, recurring: Array.isArray(c.recurring) ? c.recurring : [],
     groupPeople: money(c.groupPeople),
+    payday: Number.isInteger(c.payday) && (c.payday ?? 0) >= 1 && (c.payday ?? 0) <= 31 ? c.payday! : 0,
     askEvery: Array.isArray(c.askEvery) ? c.askEvery.filter((k: unknown): k is string => typeof k === 'string' && k.length > 0 && k.length < 80).slice(0, 500) : [],
   };
 }
