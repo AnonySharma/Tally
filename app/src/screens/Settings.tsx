@@ -11,7 +11,6 @@ import { useConfig, type Review } from '../config';
 import { useStyles, useTheme } from '../theme';
 import { Header, Slip, Text } from '../ui';
 
-export { fmtTime };
 type Page = 'home' | 'nightly' | 'organise' | 'budgets' | 'recurring' | 'guide' | 'about' | 'theme' | 'apps';
 type Props = {
   onClose: () => void; onAccounts: () => void; onReview: (r: Review) => void; onPreview: () => void;

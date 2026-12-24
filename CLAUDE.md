@@ -40,3 +40,10 @@ The phone must be awake and unlocked for adb installs and screenshots.
 - After a Kotlin change always run the Gradle build; a failed build leaves the old APK and `adb install` will happily install it.
 - Icons: after `tools/make_icons.py`, run `python3 tools/sync_android_icons.py`, because the prebuild is committed and assets alone never reach the APK.
 - Drag lists (`DragList.tsx`) use fixed row heights.
+- Transfers and card bills: a section with `moves: true` (default "Money Moves", `moveTags(config)`) is not spending. Insights, the nightly total and the widget (`Store.todaySpend`) skip its categories, but balances still move.
+- Deleting categories or sections goes through `withoutCats` (config.tsx) so tags, sections, budgets and recurring items never point at a missing id. New ids come from `uniqueId`.
+- Recurring: `dueRecurring` returns every missed month (max 12) stamped on its own day; `last` is the last month posted. New items start from `lastPosted`.
+- Sheet (`components/Sheet.tsx`) lifts itself above the keyboard; pass `onBack` to step back inside it on hardware Back.
+- Ledger: `Store.MAX` is 20000 (dropping rows makes balances drift). `restoreTxns` sanitises rows and returns the count kept. `isDuplicate` merges only on equal refs or tight same-source windows; two different UPI apps are never merged.
+- Parser: payments from chat/mail apps (`NOT_PAYMENT_APPS`), incoming money, dues and promos are rejected. Any new rule needs a case in `ParserTest.kt`.
+- Backup: `allowBackup=false` plus `data_extraction_rules.xml` exclude everything, including device transfer.

@@ -195,7 +195,7 @@ function Root() {
           <Nightly onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={finishNightly} />
         ) : (
           <>
-            <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={openAdd} onAccounts={() => setEditingAccounts(true)} onSettings={() => push('settings')} onInsights={() => push('insights')} onHistory={() => push('history')} onSummary={() => push('summary')} />
+            <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={openAdd} onSettings={() => push('settings')} onInsights={() => push('insights')} onHistory={() => push('history')} onSummary={() => push('summary')} />
             {layers.map(l => (
               <Layer key={l}>
                 {l === 'insights' ? <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={pop} onSummary={() => push('summary')} />

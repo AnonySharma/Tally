@@ -3,7 +3,8 @@ import type { Account, Txn } from '../modules/tally-capture/src';
 import { mine } from './accounts';
 import type { Config } from './config';
 
-const q = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+// Cells that start with = + - @ (or a control char) run as formulas when the CSV is opened in a spreadsheet, so prefix a quote. Numbers are left alone.
+const q = (v: unknown) => { let s = v == null ? '' : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const pad = (n: number) => String(n).padStart(2, '0');
 const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 

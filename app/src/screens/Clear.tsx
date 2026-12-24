@@ -16,7 +16,7 @@ import { Barcode, Cap, IconBtn, Leader, Mark, Rule, Slip, Stamp, Text } from '..
 
 type Props = {
   recent: Txn[]; txns: Txn[]; accounts: Account[];
-  onEdit: (t: Txn) => void; onAdd: (sectionId?: string) => void; onAccounts: () => void;
+  onEdit: (t: Txn) => void; onAdd: (sectionId?: string) => void;
   onSettings: () => void; onInsights: () => void; onHistory: () => void; onSummary: () => void; onBalance: (id: string, bal: number) => void;
 };
 
