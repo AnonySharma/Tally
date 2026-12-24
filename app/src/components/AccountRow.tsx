@@ -40,10 +40,10 @@ export function GroupToggle({ value, onChange }: { value: boolean; onChange: (v:
 
 const mk = (t: Theme) => StyleSheet.create({
   row: { gap: 8, paddingVertical: 2 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: t.fill, borderWidth: 1.5, borderColor: 'transparent', maxWidth: 200 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 42, paddingHorizontal: 14, borderRadius: 10, backgroundColor: t.fill, borderWidth: 1.5, borderColor: 'transparent', maxWidth: 200 },
   chipOn: { backgroundColor: t.btn },
   chipNudge: { borderColor: '#fbbf24' },
   chipText: { color: t.text, fontWeight: '700', fontSize: 14 },
-  group: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 14, paddingRight: 10, borderRadius: 16, backgroundColor: t.fill },
+  group: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 14, paddingRight: 10, borderRadius: 10, backgroundColor: t.fill },
   groupText: { flex: 1, color: t.dim, fontWeight: '700', fontSize: 13.5 },
 });

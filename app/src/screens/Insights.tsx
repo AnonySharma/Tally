@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { ArrowDownRight, ArrowUpRight, ChevronLeft } from 'lucide-react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { ICONS, tagIn, useConfig } from '../config';
 import { compute, subscriptions, type Period } from '../insights';
 import { rupees } from '../format';
 import { Badge } from '../components/AccountsEditor';
-import { useStyles, useTheme, type Theme } from '../theme';
+import { mono, useStyles, useTheme, type Theme } from '../theme';
+import { PAPER, INK, INK2 } from '../components/Torn';
 import { Donut, Legend, type Slice } from '../components/Donut';
 import { bankStyle } from '../accounts';
 
@@ -51,19 +51,19 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
         </View>
 
         <Animated.View entering={row(0)} style={s.heroWrap}>
-          <LinearGradient colors={t.hero} style={s.hero}>
+          <View style={s.hero}>
             <Text style={s.kicker}>YOU SPENT</Text>
             <Text style={s.big} adjustsFontSizeToFit numberOfLines={1}>{rupees(d.spent)}</Text>
             <View style={s.heroRow}>
               {delta != null && (
-                <View style={[s.pill, { backgroundColor: (delta > 0 ? t.danger : t.accent) + '22' }]}>
-                  {delta > 0 ? <ArrowUpRight size={14} color={t.danger} /> : <ArrowDownRight size={14} color={t.accent} />}
-                  <Text style={[s.pillText, { color: delta > 0 ? t.danger : t.accent }]}>{Math.abs(Math.round(delta))}% vs {period === 'month' ? 'last month' : 'prior 30 days'}</Text>
+                <View style={[s.pill, { backgroundColor: (delta > 0 ? '#b3402f' : '#2f7a4d') + '1f' }]}>
+                  {delta > 0 ? <ArrowUpRight size={14} color="#b3402f" /> : <ArrowDownRight size={14} color="#2f7a4d" />}
+                  <Text style={[s.pillText, { color: delta > 0 ? '#b3402f' : '#2f7a4d' }]}>{Math.abs(Math.round(delta))}% vs {period === 'month' ? 'last month' : 'prior 30 days'}</Text>
                 </View>
               )}
               <Text style={s.heroSub}>{d.count} payments · {rupees(d.perDay)}/day</Text>
             </View>
-          </LinearGradient>
+          </View>
         </Animated.View>
 
         {hasMoves && (
@@ -172,26 +172,26 @@ export function Insights({ txns, accounts, onClose, onSettle }: { txns: Txn[]; a
 const mk = (t: Theme) => StyleSheet.create({
   wrap: { flex: 1, paddingHorizontal: 18 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, paddingBottom: 14 },
-  back: { width: 40, height: 40, borderRadius: 20, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
-  h1: { color: t.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.6 },
-  seg: { flexDirection: 'row', padding: 4, borderRadius: 16, backgroundColor: t.fill, marginBottom: 14 },
-  segItem: { flex: 1, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  back: { width: 40, height: 40, borderRadius: 8, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
+  h1: { color: t.text, fontSize: 24, fontFamily: mono, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  seg: { flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: t.fill, marginBottom: 14 },
+  segItem: { flex: 1, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: t.btn },
   segText: { color: t.dim, fontWeight: '800', fontSize: 13 },
-  heroWrap: { borderRadius: 28, ...t.elev },
-  hero: { borderRadius: 28, padding: 22, borderWidth: 1, borderColor: t.line },
-  kicker: { color: t.dim, fontSize: 12, fontWeight: '800', letterSpacing: 2 },
-  big: { color: t.text, fontSize: 52, fontWeight: '800', letterSpacing: -2, marginVertical: 4, fontVariant: ['tabular-nums'] },
+  heroWrap: { borderRadius: 4 },
+  hero: { borderRadius: 4, padding: 20, backgroundColor: PAPER },
+  kicker: { color: INK2, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 3 },
+  big: { color: INK, fontSize: 48, fontWeight: '800', letterSpacing: -2, marginVertical: 4, fontFamily: mono },
   heroRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 26, borderRadius: 13 },
   pillText: { fontSize: 12.5, fontWeight: '800' },
-  heroSub: { color: t.dim, fontSize: 13.5, fontWeight: '600' },
+  heroSub: { color: INK2, fontFamily: mono, fontSize: 13.5, fontWeight: '600' },
   toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, paddingHorizontal: 4 },
   toggleText: { color: t.dim, fontSize: 13, fontWeight: '600', flex: 1, paddingRight: 10 },
   empty: { marginTop: 30, alignItems: 'center' },
   emptyText: { color: t.dim, fontWeight: '600' },
-  card: { marginTop: 14, padding: 18, borderRadius: 24, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, ...t.elev },
-  cardTitle: { color: t.text, fontSize: 17, fontWeight: '800', marginBottom: 10 },
+  card: { marginTop: 26, paddingTop: 14, borderTopWidth: 1, borderTopColor: t.line2 },
+  cardTitle: { color: t.accent, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 2.5, textTransform: 'uppercase', marginBottom: 14 },
   cardSub: { color: t.dim, fontSize: 13, marginTop: -6, marginBottom: 10 },
   pie: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 16 },
   chart: { flexDirection: 'row', alignItems: 'flex-end', height: 100, gap: 3 },
@@ -200,10 +200,10 @@ const mk = (t: Theme) => StyleSheet.create({
   axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   axisText: { color: t.faint, fontSize: 11.5, fontWeight: '700' },
   catRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
-  catIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  catIcon: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   catTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   catName: { color: t.text, fontSize: 14.5, fontWeight: '700', flexShrink: 1 },
-  catVal: { color: t.text, fontSize: 14.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  catVal: { color: t.text, fontSize: 14, fontWeight: '700', fontFamily: mono },
   track: { height: 6, borderRadius: 3, backgroundColor: t.fill, marginTop: 6, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
   catMeta: { color: t.dim, fontSize: 12, marginTop: 4, fontWeight: '600' },

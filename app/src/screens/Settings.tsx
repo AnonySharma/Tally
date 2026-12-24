@@ -12,7 +12,7 @@ import { CategoryForm } from '../components/CategoryForm';
 import { DragList } from '../components/DragList';
 import { ICONS, tagIn, useConfig, type Cat, type Review, type Section } from '../config';
 import { APP_VERSION, GITHUB_URL } from '../about';
-import { useStyles, useTheme, type Theme, type ThemePref } from '../theme';
+import { mono, useStyles, useTheme, type Theme, type ThemePref } from '../theme';
 
 type Page = 'recurring' | 'about' | 'guide' | 'home' | 'nightly' | 'cats' | 'sections' | 'groups' | 'budgets' | 'theme' | 'apps';
 type Props = {
@@ -472,14 +472,14 @@ function Budgets() {
 const mk = (t: Theme) => StyleSheet.create({
   wrap: { flex: 1, paddingHorizontal: 18, paddingBottom: 6 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, paddingBottom: 14 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
-  h1: { flex: 1, color: t.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
-  logo: { width: 40, height: 40, borderRadius: 12, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
-  group: { color: t.dim, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4, marginTop: 20, marginBottom: 8, marginLeft: 6 },
-  card: { borderRadius: 16, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, overflow: 'hidden', ...t.elev },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 60, paddingVertical: 8 },
+  backBtn: { width: 40, height: 40, borderRadius: 8, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
+  h1: { flex: 1, color: t.text, fontSize: 24, fontFamily: mono, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  logo: { width: 40, height: 40, borderRadius: 8, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
+  group: { color: t.accent, fontSize: 11.5, fontFamily: mono, fontWeight: '700', letterSpacing: 2, marginTop: 26, marginBottom: 4, marginLeft: 2 },
+  card: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: t.line2, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 2, minHeight: 58, paddingVertical: 8 },
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
-  tile: { width: 36, height: 36, borderRadius: 10, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 34, height: 34, borderRadius: 6, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { color: t.text, fontSize: 15.5, fontWeight: '700' },
   rowValue: { color: t.dim, fontSize: 14, fontWeight: '600' },
   sub: { color: t.dim, fontSize: 12.5, marginTop: 2, lineHeight: 17 },
@@ -490,18 +490,18 @@ const mk = (t: Theme) => StyleSheet.create({
   themeBox: { height: 92, borderRadius: 18, overflow: 'hidden', borderWidth: 2, borderColor: t.line },
   themeName: { flexDirection: 'row', gap: 6, justifyContent: 'center', alignItems: 'center' },
   themeText: { color: t.dim, fontWeight: '800', fontSize: 14 },
-  timeCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, borderRadius: 24, marginBottom: 14, borderWidth: 1, borderColor: t.line },
-  time: { color: t.text, fontSize: 36, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  timeCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, borderRadius: 8, marginBottom: 14, borderWidth: 1, borderColor: t.line },
+  time: { color: t.text, fontSize: 36, fontWeight: '700', letterSpacing: -1, fontFamily: mono },
   step: { width: 44, height: 44, borderRadius: 22, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center' },
   fix: { backgroundColor: t.btn, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 7 },
   fixText: { color: t.onBtn, fontWeight: '800', fontSize: 13 },
-  cta: { height: 54, borderRadius: 18, backgroundColor: t.btn, alignItems: 'center', justifyContent: 'center', marginTop: 18 },
+  cta: { height: 54, borderRadius: 10, backgroundColor: t.btn, alignItems: 'center', justifyContent: 'center', marginTop: 18 },
   ctaText: { color: t.onBtn, fontWeight: '800', fontSize: 15.5 },
   add: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, marginBottom: 8 },
   dragWrap: { flex: 1, paddingVertical: 4 },
-  dragRow: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 16, backgroundColor: t.card, borderWidth: 1.5, borderColor: t.line, paddingLeft: 2 },
+  dragRow: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 8, backgroundColor: t.card, borderWidth: 1.5, borderColor: t.line, paddingLeft: 2 },
   dragBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 14, height: '100%' },
-  catDot: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  catDot: { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   input: { height: 48, borderRadius: 14, backgroundColor: t.fill, color: t.text, paddingHorizontal: 14, fontSize: 16, fontWeight: '700' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 14 },
   pill: { paddingHorizontal: 12, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.fill, justifyContent: 'center' },

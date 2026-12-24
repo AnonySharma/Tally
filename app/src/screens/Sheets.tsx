@@ -118,6 +118,6 @@ const mk = (t: Theme) => StyleSheet.create({
   kicker: { color: t.dim, fontSize: 12, fontWeight: '800', letterSpacing: 2, textAlign: 'center' },
   amount: { color: t.text, fontSize: 52, fontWeight: '800', letterSpacing: -1.5, textAlign: 'center', marginVertical: 8, fontVariant: ['tabular-nums'] },
   merchant: { color: t.dim, fontSize: 14, fontWeight: '600', textAlign: 'center', marginBottom: 14 },
-  next: { marginTop: 12, height: 54, borderRadius: 18, backgroundColor: t.btn, alignItems: 'center', justifyContent: 'center' },
+  next: { marginTop: 12, height: 54, borderRadius: 10, backgroundColor: t.btn, alignItems: 'center', justifyContent: 'center' },
   nextText: { color: t.onBtn, fontWeight: '800', fontSize: 16 },
 });

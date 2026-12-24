@@ -76,11 +76,11 @@ export function TagGrid({ onPick, selected, suggest, compact, disabled, maxHeigh
 }
 
 const mk = (t: Theme) => StyleSheet.create({
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: t.fill },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 14, borderRadius: 8, backgroundColor: t.fill },
   chipOn: { backgroundColor: t.btn },
   chipText: { color: t.mid, fontWeight: '700', fontSize: 13.5 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  cell: { width: '48.4%', height: 80, borderRadius: 22, borderWidth: 1.5, paddingHorizontal: 14, justifyContent: 'center', gap: 5 },
+  cell: { width: '48.4%', height: 80, borderRadius: 10, borderWidth: 1.5, paddingHorizontal: 14, justifyContent: 'center', gap: 5 },
   cellCompact: { height: 62, flexDirection: 'row', alignItems: 'center', gap: 10 },
   newCell: { borderStyle: 'dashed', borderColor: t.line2, backgroundColor: 'transparent' },
   label: { fontSize: 14, fontWeight: '800', letterSpacing: -0.2, lineHeight: 17 },

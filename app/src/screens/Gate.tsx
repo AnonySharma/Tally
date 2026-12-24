@@ -10,6 +10,7 @@ import { AccountRow, GroupToggle } from '../components/AccountRow';
 import { SplitPanel } from '../components/SplitPanel';
 import type { Account, Extra, Txn } from '../../modules/tally-capture/src';
 import { guessAccount } from '../accounts';
+import { Torn, INK, INK2 } from '../components/Torn';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 
@@ -54,11 +55,14 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
   return (
     <>
       <View style={s.hero}>
-        <Animated.View entering={FadeInRight.duration(220)} exiting={FadeOutLeft.duration(150)} style={s.card}>
+        <Animated.View entering={FadeInRight.duration(220)} exiting={FadeOutLeft.duration(150)} style={{ alignSelf: 'stretch' }}>
+         <Torn style={s.card}>
           <Text style={s.kicker}>YOU PAID</Text>
           <Text style={s.amount} adjustsFontSizeToFit numberOfLines={1}>{rupees(t.amount)}</Text>
           <Text style={s.merchant} numberOfLines={2}>{t.merchant}</Text>
           <Text style={s.meta}>{t.app} · {ago(t.ts)}</Text>
+         </Torn>
+          <View style={{ height: 6 }} />
           <NoteField value={note} onChange={setNote} />
         </Animated.View>
       </View>
@@ -85,12 +89,12 @@ const mk = (t: Theme) => StyleSheet.create({
   brand: { color: t.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
   count: { backgroundColor: '#f87171', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 },
   countText: { color: '#1a0606', fontWeight: '800', fontSize: 12.5 },
-  add: { width: 46, height: 46, borderRadius: 23, backgroundColor: t.fill, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
+  add: { width: 46, height: 46, borderRadius: 10, backgroundColor: t.fill, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
   hero: { flex: 1, justifyContent: 'center', minHeight: 120 },
-  card: { alignItems: 'center', paddingVertical: 20, paddingHorizontal: 20, borderRadius: 32, backgroundColor: t.card, borderWidth: 1, borderColor: t.line, ...t.elev },
-  kicker: { color: t.dim, fontSize: 12, fontWeight: '800', letterSpacing: 2 },
-  amount: { color: t.text, fontSize: 56, fontWeight: '800', letterSpacing: -2, marginVertical: 2, maxWidth: '100%', fontFamily: mono },
-  merchant: { color: t.text, fontSize: 19, fontWeight: '700', textAlign: 'center' },
-  meta: { color: t.dim, fontSize: 13.5, marginTop: 4, fontWeight: '600' },
+  card: { alignItems: 'center', paddingVertical: 20, paddingHorizontal: 20, paddingBottom: 22 },
+  kicker: { color: INK2, fontSize: 12, fontFamily: mono, fontWeight: '700', letterSpacing: 4 },
+  amount: { color: INK, fontSize: 56, fontWeight: '800', letterSpacing: -2, marginVertical: 2, maxWidth: '100%', fontFamily: mono },
+  merchant: { color: INK, fontSize: 18, fontFamily: mono, fontWeight: '700', textAlign: 'center' },
+  meta: { color: INK2, fontSize: 12.5, fontFamily: mono, marginTop: 4 },
   label: { color: t.dim, fontSize: 13, fontWeight: '700', marginBottom: 6, marginLeft: 4 },
 });

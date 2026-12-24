@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BarChart3, Plus, Settings, Users, User, X } from 'lucide-react-native';
-import Svg, { Path } from 'react-native-svg';
+import { Torn, PAPER, INK, INK2 } from '../components/Torn';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { BalanceCards } from '../components/BalanceCards';
@@ -11,22 +11,12 @@ import { ICONS, tagIn, useConfig } from '../config';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 
-const PAPER = '#efe9da', INK = '#1c1a16', INK2 = '#6b665a';
-/** Torn-edge path: a row of triangles hanging from the top of the strip. */
-const zig = (w: number, h: number, step: number) => {
-  let d = `M0 0 L${w} 0`;
-  const n = Math.ceil(w / step), sw = w / n;
-  for (let i = n; i > 0; i--) d += ` L${(i - 0.5) * sw} ${h} L${(i - 1) * sw} 0`;
-  return d + ' Z';
-};
-
 /** Shown when nothing is waiting. Recent list exists only so a mis-tap can be fixed. */
 export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSettings, onInsights, onBalance }: { onSettings: () => void; onInsights: () => void; onBalance: (id: string, bal: number) => void; recent: Txn[]; txns: Txn[]; accounts: Account[]; onEdit: (t: Txn) => void; onAdd: (group?: string) => void; onAccounts: () => void }) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config } = useConfig();
   const [fab, setFab] = useState(false);
-  const [w, setW] = useState(0);
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
   const todays = txns.filter(x => x.tag && x.ts >= d0.getTime());
   const todayCount = todays.length;
@@ -45,8 +35,8 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
         ListHeaderComponent={
           <View style={s.head}>
             <View style={s.bar}><Text style={s.brand}>Tally</Text><View style={s.icons}><Pressable onPress={onInsights} hitSlop={8} style={s.ibtn} accessibilityLabel="Insights"><BarChart3 size={20} color={t.mid} /></Pressable><Pressable onPress={onSettings} hitSlop={8} style={s.ibtn} accessibilityLabel="Settings"><Settings size={20} color={t.mid} /></Pressable></View></View>
-            <View style={s.receiptWrap} onLayout={e => setW(e.nativeEvent.layout.width)}>
-              <View style={s.paper}>
+            <View style={s.receiptWrap}>
+              <Torn style={s.paper}>
                 <View style={s.rHead}><Text style={s.rBrand}>TALLY</Text><Text style={s.rDate}>{dateStr}</Text></View>
                 <Text style={s.rule} numberOfLines={1} ellipsizeMode="clip">{'- '.repeat(60)}</Text>
                 {shown.length === 0 && <Text style={s.rEmpty}>no payments yet today</Text>}
@@ -61,12 +51,7 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
                 <View style={s.dbl}><View style={s.dblLine} /><View style={s.dblLine} /></View>
                 <View style={s.rLine}><Text style={s.rTotal}>TOTAL</Text><Text style={s.rLead} numberOfLines={1} ellipsizeMode="clip">{'· '.repeat(40)}</Text><Text style={[s.rAmt, s.rTotalAmt]}>{rupees(todaySpent)}</Text></View>
                 <View style={s.rStatus}><View style={s.statusDot} /><Text style={s.rStatusText}>{todayCount} tagged · nothing waiting</Text></View>
-              </View>
-              {w > 0 && (
-                <Svg width={w} height={9} style={{ marginTop: -1 }}>
-                  <Path d={zig(w, 9, 12)} fill={PAPER} />
-                </Svg>
-              )}
+              </Torn>
             </View>
             <View style={{ alignSelf: 'stretch', marginTop: 22 }}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} /></View>
             {budgets.length > 0 && (
@@ -138,7 +123,7 @@ const mk = (t: Theme) => StyleSheet.create({
   bar: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: t.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
   receiptWrap: { alignSelf: 'stretch', marginTop: 20 },
-  paper: { backgroundColor: PAPER, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 10, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
+  paper: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 10 },
   rHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   rBrand: { color: INK, fontFamily: mono, fontWeight: '800', fontSize: 15, letterSpacing: 4 },
   rDate: { color: INK2, fontFamily: mono, fontSize: 12 },
