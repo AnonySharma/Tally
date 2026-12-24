@@ -1,14 +1,17 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/tally_root" android:layout_width="match_parent" android:layout_height="match_parent"
-  android:orientation="horizontal" android:gravity="center_vertical" android:padding="16dp"
+  android:orientation="horizontal" android:gravity="center_vertical" android:padding="14dp"
   android:background="@drawable/tally_widget_bg">
   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TODAY" android:textColor="#8A93A3" android:textSize="11sp" android:letterSpacing="0.15" />
-    <TextView android:id="@+id/tally_spend" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="₹0" android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TALLY · TODAY"
+      android:textColor="@color/tally_ink2" android:textSize="10sp" android:letterSpacing="0.2" android:fontFamily="monospace" android:textStyle="bold" />
+    <TextView android:id="@+id/tally_spend" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="₹0"
+      android:textColor="@color/tally_ink" android:textSize="26sp" android:textStyle="bold" android:fontFamily="monospace" />
   </LinearLayout>
   <TextView android:id="@+id/tally_pending" android:layout_width="wrap_content" android:layout_height="wrap_content"
-    android:paddingHorizontal="12dp" android:paddingVertical="6dp" android:text="All tagged" android:textColor="#0B1F14" android:textSize="13sp" android:textStyle="bold" />
-  <TextView android:id="@+id/tally_add" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="10dp"
-    android:gravity="center" android:text="+" android:textColor="#0B1F14" android:textSize="26sp" android:textStyle="bold"
-    android:background="@drawable/tally_pill_ok" android:contentDescription="Add a payment" />
+    android:paddingHorizontal="10dp" android:paddingVertical="5dp" android:text="ALL TAGGED" android:textColor="@color/tally_ok"
+    android:textSize="11sp" android:letterSpacing="0.1" android:fontFamily="monospace" android:textStyle="bold" />
+  <TextView android:id="@+id/tally_add" android:layout_width="42dp" android:layout_height="42dp" android:layout_marginStart="10dp"
+    android:gravity="center" android:text="+" android:textColor="@color/tally_paper" android:textSize="26sp" android:textStyle="bold" android:fontFamily="monospace"
+    android:background="@drawable/tally_add_btn" android:contentDescription="Add a payment" />
 </LinearLayout>

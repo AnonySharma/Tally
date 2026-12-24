@@ -23,8 +23,9 @@ class TallyWidget : AppWidgetProvider() {
       val spend = NumberFormat.getIntegerInstance(Locale("en", "IN")).format(Math.round(Store.todaySpend(c)))
       val v = RemoteViews(c.packageName, R.layout.tally_widget)
       v.setTextViewText(R.id.tally_spend, "₹$spend")
-      v.setTextViewText(R.id.tally_pending, if (pending == 0) "✓ All tagged" else "$pending to tag")
+      v.setTextViewText(R.id.tally_pending, if (pending == 0) "ALL TAGGED" else "$pending TO TAG")
       v.setInt(R.id.tally_pending, "setBackgroundResource", if (pending == 0) R.drawable.tally_pill_ok else R.drawable.tally_pill_warn)
+      v.setTextColor(R.id.tally_pending, c.getColor(if (pending == 0) R.color.tally_ok else R.color.tally_accent))
       val open = c.packageManager.getLaunchIntentForPackage(c.packageName)
       if (open != null) v.setOnClickPendingIntent(R.id.tally_root, PendingIntent.getActivity(c, 7, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
       // The + button opens the Add sheet directly (the app reads tally://add when it comes to the front).

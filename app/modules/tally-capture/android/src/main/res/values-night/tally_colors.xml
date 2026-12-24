@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="tally_paper">#211F1A</color>
+  <color name="tally_ink">#EFE8D6</color>
+  <color name="tally_ink2">#A39C88</color>
+  <color name="tally_rule">#4DEFE8D6</color>
+  <color name="tally_accent">#E5B94E</color>
+  <color name="tally_ok">#7BC59A</color>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bill theme (src/theme.tsx) as widget colours: a paper slip, ink text. Light here, dark in values-night. -->
+<resources>
+  <color name="tally_paper">#FDFBF3</color>
+  <color name="tally_ink">#1C1A16</color>
+  <color name="tally_ink2">#5F5A4C</color>
+  <color name="tally_rule">#4D1C1A16</color>
+  <color name="tally_accent">#9A5B05</color>
+  <color name="tally_ok">#2F7D4F</color>
+</resources>
