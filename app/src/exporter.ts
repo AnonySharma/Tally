@@ -1,6 +1,6 @@
 import * as Tally from '../modules/tally-capture/src';
 import type { Account, Txn } from '../modules/tally-capture/src';
-import { balanceTimeline, mine } from './accounts';
+import { ACCOUNT_ICON_IDS, balanceTimeline, mine } from './accounts';
 import { tagIn, tagLabel, type Config } from './config';
 
 // Cells that start with = + - @ (or a control char) run as formulas when the CSV is opened in a spreadsheet, so prefix a quote. Numbers are left alone.
@@ -39,6 +39,7 @@ export function parseBackup(text: string): { txns: Txn[]; accounts: Account[]; c
   const day = (n: unknown) => (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 28 ? (n as number) : 1);
   const accounts = d.accounts.filter((a: any) => a && typeof a.id === 'string' && typeof a.name === 'string' && Number.isFinite(a.base))
     .map((a: any): Account => ({ id: a.id, name: a.name, kind: a.kind === 'cash' || a.kind === 'card' ? a.kind : 'bank', base: a.base, asOf: Number.isFinite(a.asOf) ? a.asOf : 0,
+      ...(ACCOUNT_ICON_IDS.includes(a.icon) ? { icon: a.icon } : {}),
       ...(a.kind === 'card' ? { cycle: day(a.cycle), ...(a.cap > 0 ? { cap: a.cap } : {}), ...(a.goal > 0 ? { goal: a.goal } : {}) } : {}),
       ...(Array.isArray(a.marks) ? { marks: a.marks.filter((m: any) => m && Number.isFinite(m.ts) && Number.isFinite(m.base)).map((m: any) => ({ ts: m.ts, base: m.base })) } : {}) }));
   // No config in the file means "keep the one on this phone", not "reset to defaults".

@@ -19,6 +19,8 @@ export const debit = (t: Txn) => t.amount - (t.refund ?? 0) - (t.settled ? t.amo
 export const balanceOf = (a: Account, txns: Txn[]) =>
   a.base - txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + debit(t), 0);
 
+export const ACCOUNT_ICON_IDS = ['bank', 'card', 'cash', 'wallet', 'savings', 'invest'] as const;
+export const iconOfKind = (k: AccountKind): string => (k === 'cash' ? 'cash' : k === 'card' ? 'card' : 'bank');
 export const isCard = (a: Account) => a.kind === 'card';
 /** Money actually held: banks and cash. A card's spending is owed later, so it never lowers a balance. */
 export const liquid = (accounts: Account[], txns: Txn[]) => accounts.filter(a => !isCard(a)).reduce((n, a) => n + balanceOf(a, txns), 0);
