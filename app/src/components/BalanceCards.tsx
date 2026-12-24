@@ -1,39 +1,86 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../ui';
-import Animated, { FadeIn } from 'react-native-reanimated';
-import { Check, Pencil, X } from 'lucide-react-native';
+import Animated, { FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Check, Eye, EyeOff, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { balanceOf, bankStyle } from '../accounts';
+import { balanceOf } from '../accounts';
+import { useConfig } from '../config';
 import { rupees } from '../format';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Badge } from './AccountsEditor';
 
 type Props = { accounts: Account[]; txns: Txn[]; onUpdate: (id: string, balance: number) => void; showTotal?: boolean };
 
-/** One card per account: name on the left, live balance on the right, pencil to correct it. */
+const MASK = '₹ ••••••';
+
+/** An eye that blinks shut and open: the lid closes while one icon fades into the other. */
+function EyeToggle({ shown, onPress, label }: { shown: boolean; onPress: () => void; label: string }) {
+  const s = useStyles(mk);
+  const t = useTheme();
+  const v = useSharedValue(shown ? 1 : 0);
+  useEffect(() => { v.value = withTiming(shown ? 1 : 0, { duration: 260 }); }, [shown]);
+  const lid = useAnimatedStyle(() => ({ transform: [{ scaleY: interpolate(v.value, [0, 0.5, 1], [1, 0.12, 1]) }] }));
+  const open = useAnimatedStyle(() => ({ opacity: interpolate(v.value, [0, 0.5, 1], [0, 0, 1]) }));
+  const shut = useAnimatedStyle(() => ({ opacity: interpolate(v.value, [0, 0.5, 1], [1, 0, 0]) }));
+  return (
+    <Pressable onPress={onPress} style={s.ibtn} hitSlop={4} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: shown }}>
+      <Animated.View style={[s.eye, lid]}>
+        <Animated.View style={[s.eyeIcon, shut]}><EyeOff size={18} color={t.mid} /></Animated.View>
+        <Animated.View style={[s.eyeIcon, open]}><Eye size={18} color={t.text} /></Animated.View>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** The figure fades in when it is revealed or hidden again. */
+function Figure({ shown, text, style, ...rest }: { shown: boolean; text: string; style: any } & Record<string, any>) {
+  return <Animated.View key={shown ? 'shown' : 'hidden'} entering={FadeIn.duration(220)}><Text style={style} {...rest}>{shown ? text : MASK}</Text></Animated.View>;
+}
+
+/** One card per account: name on the left, live balance on the right (tap it to correct it), and an eye to show or hide it. */
 export function BalanceCards({ accounts, txns, onUpdate, showTotal = true }: Props) {
   const s = useStyles(mk);
+  const { config } = useConfig();
+  const [all, setAll] = useState(!config.hideBalances);
+  const [some, setSome] = useState<Set<string>>(new Set());
   const total = accounts.reduce((n, a) => n + balanceOf(a, txns), 0);
+  const toggleAll = () => { Haptics.selectionAsync().catch(() => {}); setAll(!all); setSome(new Set()); };
+  const toggleOne = (id: string) => {
+    Haptics.selectionAsync().catch(() => {});
+    setSome(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  };
+  // With everything revealed, tapping a row's eye hides just that row; so a row is shown when (all XOR it was toggled).
+  const shownOf = (id: string) => (all ? !some.has(id) : some.has(id));
   return (
     <View>
       {showTotal && accounts.length > 1 && (
-        <View style={s.total}><Text style={s.totalLabel}>ACCOUNTS</Text><View style={s.totalRow}><Text style={s.totalSub}>{accounts.length} total</Text><Text style={s.totalAmt}>{rupees(total)}</Text></View></View>
+        <View style={s.total}>
+          <Text style={s.totalLabel}>ACCOUNTS</Text>
+          <View style={s.totalRow}>
+            <Text style={s.totalSub}>{accounts.length} total</Text>
+            <View style={s.totalRight}>
+              <Figure shown={all} text={rupees(total)} style={s.totalAmt} />
+              <EyeToggle shown={all} onPress={toggleAll} label={all ? 'Hide all balances' : 'Show all balances'} />
+            </View>
+          </View>
+        </View>
       )}
       <View>
-        {accounts.map((a, i) => <Card key={a.id} a={a} i={i} bal={balanceOf(a, txns)} onUpdate={onUpdate} />)}
+        {accounts.map((a, i) => <Card key={a.id} a={a} bal={balanceOf(a, txns)} shown={shownOf(a.id)} onEye={() => toggleOne(a.id)} onUpdate={onUpdate} />)}
       </View>
     </View>
   );
 }
 
-function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onUpdate: Props['onUpdate'] }) {
+function Card({ a, bal, shown, onEye, onUpdate }: { a: Account; bal: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate'] }) {
   const s = useStyles(mk);
   const t = useTheme();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
-  const open = () => { setText(String(Math.round(bal * 100) / 100)); setEditing(true); };
+  // A hidden balance stays hidden while it is being corrected: the box starts empty rather than leaking the figure.
+  const open = () => { setText(shown ? String(Math.round(bal * 100) / 100) : ''); setEditing(true); };
   const save = () => {
     const n = Number(text.replace(/[^0-9.\-]/g, ''));
     if (Number.isFinite(n) && text.trim()) { onUpdate(a.id, Math.round(n * 100) / 100); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }
@@ -50,14 +97,16 @@ function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onU
         {editing ? (
           <View style={s.editRow}>
             <Text style={s.rs}>₹</Text>
-            <TextInput value={text} onChangeText={setText} autoFocus keyboardType="decimal-pad" selectTextOnFocus onSubmitEditing={save} style={s.input} accessibilityLabel={`${a.name} balance`} />
+            <TextInput value={text} onChangeText={setText} autoFocus keyboardType="decimal-pad" selectTextOnFocus onSubmitEditing={save} placeholder="New balance" placeholderTextColor={t.faint} style={s.input} accessibilityLabel={`${a.name} balance`} />
             <Pressable onPress={save} style={[s.ibtn, { backgroundColor: t.accent }]} accessibilityLabel="Save balance"><Check size={18} color={t.onAccent} strokeWidth={3} /></Pressable>
             <Pressable onPress={() => setEditing(false)} style={s.ibtn} accessibilityLabel="Cancel"><X size={18} color={t.dim} /></Pressable>
           </View>
         ) : (
           <>
-            <Text style={[s.bal, bal < 0 && { color: t.danger }]} numberOfLines={1} adjustsFontSizeToFit>{rupees(bal)}</Text>
-            <Pressable onPress={open} style={s.ibtn} accessibilityRole="button" accessibilityLabel={`Update ${a.name} balance`}><Pencil size={16} color={t.mid} /></Pressable>
+            <Pressable onPress={open} style={s.balTap} accessibilityRole="button" accessibilityLabel={shown ? `${a.name} balance ${rupees(bal)}. Tap to change` : `${a.name} balance hidden. Tap to change`}>
+              <Figure shown={shown} text={rupees(bal)} style={[s.bal, shown && bal < 0 && { color: t.danger }]} numberOfLines={1} adjustsFontSizeToFit />
+            </Pressable>
+            <EyeToggle shown={shown} onPress={onEye} label={shown ? `Hide ${a.name} balance` : `Show ${a.name} balance`} />
           </>
         )}
       </View>
@@ -68,14 +117,18 @@ function Card({ a, i, bal, onUpdate }: { a: Account; i: number; bal: number; onU
 const mk = (t: Theme) => StyleSheet.create({
   total: { borderBottomWidth: 1, borderBottomColor: t.line2, paddingBottom: 8 },
   totalLabel: { color: t.accent, fontSize: 11.5, fontFamily: mono, fontWeight: '700', letterSpacing: 2 },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 6 },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
+  totalRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   totalSub: { color: t.dim, fontSize: 12, fontFamily: mono },
   totalAmt: { color: t.text, fontSize: 24, fontFamily: mono, fontWeight: '700', letterSpacing: -1 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 2, minHeight: 64, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line2 },
   name: { color: t.text, fontSize: 15, fontWeight: '700' },
   kind: { color: t.dim, fontSize: 11.5, fontFamily: mono, marginTop: 1 },
-  bal: { color: t.text, fontSize: 17, fontFamily: mono, fontWeight: '700', letterSpacing: -0.5, maxWidth: 130 },
+  balTap: { minHeight: 44, minWidth: 64, maxWidth: 140, justifyContent: 'center', alignItems: 'flex-end' },
+  bal: { color: t.text, fontSize: 17, fontFamily: mono, fontWeight: '700', letterSpacing: -0.5 },
   ibtn: { width: 44, height: 44, borderRadius: 6, borderWidth: 1, borderColor: t.line2, alignItems: 'center', justifyContent: 'center' },
+  eye: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  eyeIcon: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rs: { color: t.dim, fontSize: 18, fontWeight: '800' },
   input: { minWidth: 70, maxWidth: 110, height: 44, borderRadius: 6, backgroundColor: t.fill, color: t.text, paddingHorizontal: 10, fontSize: 16, fontWeight: '700', fontFamily: mono },
