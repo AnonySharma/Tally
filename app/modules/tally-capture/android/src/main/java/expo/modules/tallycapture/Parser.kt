@@ -24,6 +24,9 @@ object Parser {
     "money.super.payments" to "super.money",
   )
 
+  /** Other UPI apps found on this phone at runtime (package -> label). */
+  @Volatile var dynamic: Map<String, String> = emptyMap()
+
   private val APP_HINTS = listOf(
     Regex("super\\.?money", RegexOption.IGNORE_CASE) to "super.money",
     Regex("google pay|gpay", RegexOption.IGNORE_CASE) to "GPay",
@@ -46,6 +49,7 @@ object Parser {
 
   fun appFor(pkg: String, text: String): String {
     UPI_APPS[pkg]?.let { return it }
+    dynamic[pkg]?.let { return it }
     for ((re, name) in APP_HINTS) if (re.containsMatchIn(text)) return name
     return "Bank"
   }
@@ -62,7 +66,7 @@ object Parser {
     if (credit != null && credit.range.first < debit.range.first) return null
 
     // From a UPI app the text is trusted; from anywhere else (SMS, bank apps) it must look like a bank alert.
-    if (pkg !in UPI_APPS && !BANKY.containsMatchIn(body)) return null
+    if (pkg !in UPI_APPS && pkg !in dynamic && !BANKY.containsMatchIn(body)) return null
 
     val vpa = VPA.find(body)?.groupValues?.get(1)
     var merchant = TO.find(body)?.groupValues?.get(1)?.let(::clean).orEmpty()

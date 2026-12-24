@@ -4,17 +4,21 @@ import Animated, { ZoomIn } from 'react-native-reanimated';
 import { BarChart3, Check, Plus, Settings } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { Badge } from '../components/AccountsEditor';
+import { BalanceCards } from '../components/BalanceCards';
 import { balanceOf } from '../accounts';
 import { ICONS, tagIn, useConfig } from '../config';
 import { useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
 
 /** Shown when nothing is waiting. Recent list exists only so a mis-tap can be fixed. */
-export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSettings, onInsights }: { onSettings: () => void; onInsights: () => void; recent: Txn[]; txns: Txn[]; accounts: Account[]; onEdit: (t: Txn) => void; onAdd: () => void; onAccounts: () => void }) {
+export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSettings, onInsights, onBalance }: { onSettings: () => void; onInsights: () => void; onBalance: (id: string, bal: number) => void; recent: Txn[]; txns: Txn[]; accounts: Account[]; onEdit: (t: Txn) => void; onAdd: () => void; onAccounts: () => void }) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config } = useConfig();
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const todays = txns.filter(x => x.tag && x.ts >= d0.getTime());
+  const todayCount = todays.length;
+  const todaySpent = todays.reduce((n, x) => n + (x.share ?? x.amount), 0);
   return (
     <View style={s.wrap}>
       <FlatList
@@ -24,19 +28,13 @@ export function Clear({ recent, txns, accounts, onEdit, onAdd, onAccounts, onSet
         ListHeaderComponent={
           <View style={s.head}>
             <View style={s.bar}><Text style={s.brand}>Tally</Text><View style={s.icons}><Pressable onPress={onInsights} hitSlop={8} style={s.ibtn} accessibilityLabel="Insights"><BarChart3 size={20} color={t.mid} /></Pressable><Pressable onPress={onSettings} hitSlop={8} style={s.ibtn} accessibilityLabel="Settings"><Settings size={20} color={t.mid} /></Pressable></View></View>
-            <Animated.View entering={ZoomIn.springify().damping(14)} style={s.okWrap}>
-              <LinearGradient colors={['#34d399', '#2dd4bf']} style={s.ok}><Check size={54} color="#04140d" strokeWidth={3.2} /></LinearGradient>
+            <Animated.View entering={ZoomIn.springify().damping(14)} style={s.ok}>
+              <LinearGradient colors={['#34d399', '#2dd4bf']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.okIn}>
+                <View style={s.okIcon}><Check size={26} color="#04140d" strokeWidth={3.4} /></View>
+                <View style={{ flex: 1 }}><Text style={s.okTitle}>All tagged</Text><Text style={s.okSub}>{todayCount ? `${todayCount} today · ${rupees(todaySpent)} your share` : 'Nothing yet today. Tally will tap you when one lands.'}</Text></View>
+              </LinearGradient>
             </Animated.View>
-            <Text style={s.title}>All tagged</Text>
-            <Text style={s.sub}>Every payment is accounted for.{'\n'}Tally will tap you the moment the next one lands.</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ alignSelf: 'stretch', flexGrow: 0, marginTop: 26 }} contentContainerStyle={{ gap: 10 }}>
-              {accounts.map(a => (
-                <Pressable key={a.id} onPress={onAccounts} style={s.acct} accessibilityLabel={`${a.name} balance ${rupees(balanceOf(a, txns))}. Edit accounts`}>
-                  <View style={s.acctTop}><Badge name={a.name} kind={a.kind} size={22} /><Text style={s.acctName} numberOfLines={1}>{a.name}</Text></View>
-                  <Text style={s.acctBal}>{rupees(balanceOf(a, txns))}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <View style={{ alignSelf: 'stretch', marginTop: 22 }}><BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} /></View>
             {recent.length > 0 && <Text style={s.section}>RECENT · tap to fix a tag</Text>}
           </View>
         }
@@ -68,8 +66,11 @@ const mk = (t: Theme) => StyleSheet.create({
   head: { alignItems: 'center', paddingTop: 10 },
   bar: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: t.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
-  okWrap: { marginTop: 36, shadowColor: '#34d399', shadowOpacity: t.glow, shadowRadius: 30, elevation: 12 },
-  ok: { width: 116, height: 116, borderRadius: 58, alignItems: 'center', justifyContent: 'center' },
+  ok: { alignSelf: 'stretch', marginTop: 20, shadowColor: '#34d399', shadowOpacity: t.glow * 0.7, shadowRadius: 22, elevation: 8 },
+  okIn: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 26 },
+  okIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center' },
+  okTitle: { color: '#04140d', fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  okSub: { color: '#04140dcc', fontSize: 13, fontWeight: '600', marginTop: 1 },
   title: { color: t.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 22 },
   sub: { color: t.dim, fontSize: 14.5, lineHeight: 21, textAlign: 'center', marginTop: 8 },
   section: { alignSelf: 'flex-start', color: t.faint, fontSize: 12, fontWeight: '800', letterSpacing: 1.2, marginTop: 36, marginBottom: 8 },

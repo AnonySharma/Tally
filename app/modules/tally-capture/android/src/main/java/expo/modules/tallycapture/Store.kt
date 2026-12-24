@@ -90,6 +90,9 @@ object Store {
   @Synchronized fun accountsJson(c: Context): String = prefs(c).getString("accounts", "[]") ?: "[]"
   @Synchronized fun saveAccounts(c: Context, json: String) { prefs(c).edit().putString("accounts", JSONArray(json).toString()).apply(); onChange?.invoke() }
 
+  /** Restore: replaces the ledger with a backup's rows. */
+  @Synchronized fun replaceTxns(c: Context, json: String) { write(c, JSONArray(json)); changed(c) }
+
   @Synchronized fun pending(c: Context): Int {
     val all = read(c)
     return (0 until all.length()).count { all.getJSONObject(it).isNull("tag") }

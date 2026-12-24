@@ -2,13 +2,13 @@ import React from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Moon, Plus } from 'lucide-react-native';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { balanceOf } from '../accounts';
+import { BalanceCards } from '../components/BalanceCards';
 import { ICONS, tagIn, useConfig } from '../config';
 import { ago, rupees } from '../format';
 import { useStyles, useTheme, type Theme } from '../theme';
 
 /** Full-page nightly check: everything is tagged by now (the Gate guarantees it), so this is the last look + cash top-up. */
-export function Nightly({ today, txns, accounts, onEdit, onAdd, onDone }: { today: Txn[]; txns: Txn[]; accounts: Account[]; onEdit: (t: Txn) => void; onAdd: () => void; onDone: () => void }) {
+export function Nightly({ today, txns, accounts, onEdit, onAdd, onDone, onBalance }: { onBalance: (id: string, bal: number) => void; today: Txn[]; txns: Txn[]; accounts: Account[]; onEdit: (t: Txn) => void; onAdd: () => void; onDone: () => void }) {
   const s = useStyles(mk);
   const th = useTheme();
   const { config } = useConfig();
@@ -24,11 +24,8 @@ export function Nightly({ today, txns, accounts, onEdit, onAdd, onDone }: { toda
             <Moon size={34} color="#a78bfa" />
             <Text style={s.title}>Nightly check</Text>
             <Text style={s.sub}>{today.length ? `${today.length} payments today · ${rupees(spent)} your share` : 'No payments recorded today.'}{'\n'}Spent cash or paid some other way? Add it now.</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 18 }} contentContainerStyle={{ gap: 10 }}>
-              {accounts.map(a => (
-                <View key={a.id} style={s.acct}><Text style={s.acctName} numberOfLines={1}>{a.name}</Text><Text style={s.acctBal}>{rupees(balanceOf(a, txns))}</Text></View>
-              ))}
-            </ScrollView>
+            <Text style={[s.sub, { marginTop: 14, marginBottom: 12 }]}>Does a balance look off? Tap the pencil and set what your bank app shows.</Text>
+            <BalanceCards accounts={accounts} txns={txns} onUpdate={onBalance} showTotal={false} />
             <Pressable onPress={onAdd} style={s.add}><Plus size={18} color={th.link} /><Text style={s.addText}>Add a cash or missed spend</Text></Pressable>
             {today.length > 0 && <Text style={s.section}>TODAY · tap to fix</Text>}
           </View>

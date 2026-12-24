@@ -1,32 +1,38 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Archive, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, Minus, Moon, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
+import { Archive, Check, Palette, RotateCcw, Smartphone, BarChart3, Bell, ChevronLeft, ChevronRight, FileSpreadsheet, Layers, LayoutGrid, Minus, Moon, Plus, Sparkles, Sun, Tally4, Users, Wallet, X } from 'lucide-react-native';
 import * as Tally from '../../modules/tally-capture/src';
 import { CategoryForm } from '../components/CategoryForm';
 import { DragList } from '../components/DragList';
 import { ICONS, useConfig, type Cat, type Review, type Section } from '../config';
 import { useStyles, useTheme, type Theme, type ThemePref } from '../theme';
 
-type Page = 'home' | 'nightly' | 'cats' | 'sections' | 'groups';
+type Page = 'home' | 'nightly' | 'cats' | 'sections' | 'groups' | 'theme' | 'apps';
 type Props = {
   onClose: () => void; onAccounts: () => void; onReview: (r: Review) => void; onPreview: () => void;
-  onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void;
+  onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>;
 };
 
 export const fmtTime = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 
 /** Everything configurable lives here. */
-export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, onIntro, onInsights }: Props) {
+export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, onIntro, onInsights, onRestore }: Props) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config, setConfig } = useConfig();
   const [page, setPage] = useState<Page>('home');
   const [msg, setMsg] = useState('');
   const run = (kind: 'csv' | 'backup') => { try { setMsg(`Saved to Downloads: ${onExport(kind)}`); } catch (e: any) { setMsg(`Export failed: ${e?.message ?? 'unknown error'}`); } };
+  const [sure, setSure] = useState(false);
+  const restoreTap = async () => {
+    if (!sure) { setSure(true); setMsg('Restore replaces all payments, accounts and categories on this phone with the backup file.'); return; }
+    setSure(false);
+    try { const m = await onRestore(); setMsg(m || 'Restore cancelled'); } catch (e: any) { setMsg(`Restore failed: ${e?.message ?? 'unknown error'}`); }
+  };
   const r = config.review;
-  const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups' }[page];
-  const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.' }[page];
+  const title = { home: 'Settings', nightly: 'Nightly check', cats: 'Categories', sections: 'Sections', groups: 'Split groups', theme: 'Theme', apps: 'Payment apps' }[page];
+  const hint = { home: '', nightly: '', cats: 'Hold the grip and drag to reorder. This is the order in the tagging grid.', sections: 'Drag to reorder the chips above the grid. Tap to edit.', groups: 'Drag to reorder. Shown when you mark a payment as a group bill.', theme: '', apps: 'Found the way web checkouts do it: every app on this phone that can handle a UPI payment. Tally watches their notifications.' }[page];
   return (
     <View style={s.wrap}>
       <View style={s.top}>
@@ -37,10 +43,6 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
       {!!hint && <Text style={s.note}>{hint}</Text>}
       {page === 'home' && (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 30 }}>
-          <Label>APPEARANCE</Label>
-          <View style={s.themes}>
-            {(['dark', 'light', 'auto'] as ThemePref[]).map(k => <ThemeTile key={k} k={k} on={config.theme === k} onPress={() => setConfig({ ...config, theme: k })} />)}
-          </View>
           <Label>REMINDERS</Label>
           <Group>
             <Row icon={Bell} c="#fbbf24" label="Nightly check" value={r.on ? `On · ${fmtTime(r.hour, r.minute)}` : 'Off'} onPress={() => setPage('nightly')} />
@@ -54,14 +56,20 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
           <Label>MONEY</Label>
           <Group>
             <Row icon={Wallet} c="#60a5fa" label="Accounts and balances" onPress={onAccounts} />
-            <Row icon={BarChart3} c="#fb923c" label="Insights" onPress={onInsights} last />
+            <Row icon={BarChart3} c="#fb923c" label="Insights" onPress={onInsights} />
+            <Row icon={Smartphone} c="#818cf8" label="Payment apps" onPress={() => setPage('apps')} last />
           </Group>
           <Label>DATA</Label>
           <Group>
             <Row icon={FileSpreadsheet} c="#2dd4bf" label="Export transactions" value="CSV" onPress={() => run('csv')} />
-            <Row icon={Archive} c="#818cf8" label="Full backup" value="JSON" onPress={() => run('backup')} last />
+            <Row icon={Archive} c="#818cf8" label="Full backup" value="JSON" onPress={() => run('backup')} />
+            <Row icon={RotateCcw} c="#f472b6" label={sure ? 'Tap again to replace everything' : 'Restore from backup'} onPress={restoreTap} last />
           </Group>
-          {!!msg && <Text style={[s.note, { marginTop: 8 }, msg.startsWith('Export failed') && { color: t.danger }]}>{msg}</Text>}
+          {!!msg && <Text style={[s.note, { marginTop: 8 }, /failed/.test(msg) && { color: t.danger }]}>{msg}</Text>}
+          <Label>APPEARANCE</Label>
+          <Group>
+            <Row icon={Palette} c="#f59e0b" label="Theme" value={config.theme === 'auto' ? 'Auto' : config.theme === 'dark' ? 'Dark' : 'Light'} onPress={() => setPage('theme')} last />
+          </Group>
           <Label>ABOUT</Label>
           <Group>
             <Row icon={Sparkles} c="#f59e0b" label="Replay intro" onPress={onIntro} last />
@@ -70,6 +78,12 @@ export function Settings({ onClose, onAccounts, onReview, onPreview, onExport, o
         </ScrollView>
       )}
       {page === 'nightly' && <Nightly review={r} onChange={onReview} onPreview={onPreview} />}
+      {page === 'theme' && (
+        <View style={s.themes}>
+          {(['dark', 'light', 'auto'] as ThemePref[]).map(k => <ThemeTile key={k} k={k} on={config.theme === k} onPress={() => setConfig({ ...config, theme: k })} />)}
+        </View>
+      )}
+      {page === 'apps' && <Apps />}
       {page === 'cats' && <Categories />}
       {page === 'sections' && <Sections />}
       {page === 'groups' && <Groups />}
@@ -111,6 +125,27 @@ function ThemeTile({ k, on, onPress }: { k: ThemePref; on: boolean; onPress: () 
       </View>
       <View style={s.themeName}><Icon size={14} color={on ? t.accent : t.dim} /><Text style={[s.themeText, on && { color: t.text }]}>{k === 'auto' ? 'Auto' : k === 'dark' ? 'Dark' : 'Light'}</Text></View>
     </Pressable>
+  );
+}
+
+function Apps() {
+  const s = useStyles(mk); const t = useTheme();
+  const [apps] = useState(() => { try { return Tally.installedUpi(); } catch { return []; } });
+  const want = ['GPay', 'PhonePe', 'Paytm', 'BHIM', 'CRED', 'super.money'];
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 30 }}>
+      <Label>ON THIS PHONE</Label>
+      <Group>
+        {apps.length === 0 && <Text style={[s.sub, { padding: 16 }]}>No UPI apps found.</Text>}
+        {apps.map((a, i) => (
+          <View key={a.pkg} style={[s.row, i < apps.length - 1 && s.rowLine]}>
+            <View style={[s.tile, { backgroundColor: t.accent + '26' }]}><Check size={19} color={t.accent} strokeWidth={3} /></View>
+            <View style={{ flex: 1 }}><Text style={s.rowLabel}>{a.label}</Text><Text style={s.sub} numberOfLines={1}>{a.pkg}</Text></View>
+          </View>
+        ))}
+      </Group>
+      <Text style={[s.note, { marginTop: 10 }]}>Every app above is watched, including ones Tally has never heard of. Missing one you expect ({want.filter(w => !apps.some(a => a.label.toLowerCase().includes(w.toLowerCase().replace('.money', '')))).join(', ') || 'none'})? It is either not installed or not offering UPI payments to other apps.</Text>
+    </ScrollView>
   );
 }
 

@@ -21,6 +21,7 @@ class TallyListener : NotificationListenerService() {
 
   override fun onListenerConnected() {
     super.onListenerConnected()
+    Upi.refresh(this)
     Notifier.refreshSummary(this, Store.pending(this)) // restore the ongoing reminder after a reboot
   }
 }

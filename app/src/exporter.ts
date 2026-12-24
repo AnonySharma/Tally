@@ -28,3 +28,11 @@ export function exportBackup(txns: Txn[], accounts: Account[], config: Config) {
   const body = JSON.stringify({ app: 'tally', version: 1, exportedAt: new Date().toISOString(), txns, accounts, config }, null, 2);
   return Tally.saveToDownloads(`tally-backup-${stamp()}.json`, body, 'application/json');
 }
+
+/** Validates a backup file's text. Throws a readable error if it isn't one of ours. */
+export function parseBackup(text: string): { txns: Txn[]; accounts: Account[]; config: unknown } {
+  let d: any;
+  try { d = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('That file is not valid JSON'); }
+  if (d?.app !== 'tally' || !Array.isArray(d.txns) || !Array.isArray(d.accounts)) throw new Error('That is not a Tally backup');
+  return { txns: d.txns, accounts: d.accounts, config: d.config ?? {} };
+}

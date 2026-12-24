@@ -38,6 +38,8 @@ interface TallyNative {
   openOverlaySettings(): void;
   openFullScreenSettings(): void;
   lockScreen(on: boolean): void;
+  restoreTxns(json: string): void;
+  installedUpi(): string;
   saveToDownloads(name: string, content: string, mime: string): string;
   addListener(event: 'changed', cb: () => void): { remove(): void };
 }
@@ -66,3 +68,6 @@ export const openOverlaySettings = () => native.openOverlaySettings();
 export const openFullScreenSettings = () => native.openFullScreenSettings();
 export const lockScreen = (on: boolean) => native.lockScreen(on);
 export const saveToDownloads = (name: string, content: string, mime: string) => native.saveToDownloads(name, content, mime);
+export const restoreTxns = (t: Txn[]) => native.restoreTxns(JSON.stringify(t));
+export type UpiApp = { pkg: string; label: string; known: boolean };
+export const installedUpi = (): UpiApp[] => JSON.parse(native.installedUpi());

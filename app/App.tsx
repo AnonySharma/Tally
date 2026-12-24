@@ -11,7 +11,8 @@ import { Setup } from './src/screens/Setup';
 import { Gate } from './src/screens/Gate';
 import { Clear } from './src/screens/Clear';
 import { Onboarding } from './src/screens/Onboarding';
-import { exportBackup, exportCsv } from './src/exporter';
+import * as DocumentPicker from 'expo-document-picker';
+import { exportBackup, exportCsv, parseBackup } from './src/exporter';
 import { Nightly } from './src/screens/Nightly';
 import { Settings } from './src/screens/Settings';
 import { ConfigCtx, parseConfig, type Cat, type Config, type Review } from './src/config';
@@ -109,6 +110,17 @@ function Root() {
 
   const finish = (id: string, tag: string, account: string | null, share: number, x: Extra = {}) => { Tally.classify(id, tag, account, share, x); setTxns(Tally.listTxns()); };
   const saveAccounts = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); setEditingAccounts(false); };
+  const setBalance = (id: string, balance: number) => saveAccountsQuiet(accounts.map(a => (a.id === id ? { ...a, base: balance, asOf: Date.now() } : a)));
+  const saveAccountsQuiet = (a: Account[]) => { Tally.saveAccounts(a); setAccounts(a); };
+  const restore = async (): Promise<string> => {
+    const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    if (r.canceled) return '';
+    const b = parseBackup(await (await fetch(r.assets[0].uri)).text());
+    Tally.restoreTxns(b.txns); Tally.saveAccounts(b.accounts);
+    updateConfig(parseConfig(JSON.stringify(b.config)));
+    setTxns(Tally.listTxns()); setAccounts(Tally.listAccounts());
+    return `Restored ${b.txns.length} payments and ${b.accounts.length} accounts`;
+  };
   const askAlerts = async () => {
     const r = await PermissionsAndroid.request(NOTIF_PERM as any);
     if (r === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) Tally.openAppInfo();
@@ -135,13 +147,13 @@ function Root() {
         ) : queue.length > 0 ? (
           <Gate queue={queue} accounts={accounts} history={txns} onDone={finish} onAdd={() => setAdding(true)} />
         ) : nightlyDue ? (
-          <Nightly today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => setAdding(true)} onDone={finishNightly} />
+          <Nightly onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => setAdding(true)} onDone={finishNightly} />
         ) : insights ? (
           <Insights txns={txns} accounts={accounts} onClose={() => setInsights(false)} />
         ) : settings ? (
-          <Settings onIntro={() => setIntro(true)} onInsights={() => { setSettings(false); setInsights(true); }} onClose={() => setSettings(false)} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => { setSettings(false); setPreview(true); }} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
+          <Settings onRestore={restore} onIntro={() => setIntro(true)} onInsights={() => { setSettings(false); setInsights(true); }} onClose={() => setSettings(false)} onAccounts={() => setEditingAccounts(true)} onReview={setReview} onPreview={() => { setSettings(false); setPreview(true); }} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
         ) : (
-          <Clear recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => setAdding(true)} onAccounts={() => setEditingAccounts(true)} onSettings={() => setSettings(true)} onInsights={() => setInsights(true)} />
+          <Clear onBalance={setBalance} recent={recent} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => setAdding(true)} onAccounts={() => setEditingAccounts(true)} onSettings={() => setSettings(true)} onInsights={() => setInsights(true)} />
         )}
       </View>
       <AddSheet visible={adding} accounts={accounts} history={txns} onClose={() => setAdding(false)}

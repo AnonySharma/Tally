@@ -60,6 +60,15 @@ class TallyCaptureModule : Module() {
       name
     }
 
+    Function("restoreTxns") { json: String -> Store.replaceTxns(ctx, json) }
+
+    /** UPI apps installed on this phone, found the way web checkouts do it: who can handle a upi://pay intent. */
+    Function("installedUpi") {
+      val found = Upi.discover(ctx)
+      Upi.refresh(ctx)
+      org.json.JSONArray(found.map { (p, l) -> org.json.JSONObject().put("pkg", p).put("label", l).put("known", Parser.UPI_APPS.containsKey(p)) }).toString()
+    }
+
     Function("hasAccess") { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
     Function("openAccessSettings") { launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     /** Sideloaded apps must be allowed "restricted settings" here before Android lets the user enable access. */
