@@ -40,6 +40,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   const [note, setNote] = useState('');
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const atEnd = useRef(false);
+  const titleRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const section = config.sections.find(x => x.id === preset);
   useEffect(() => {
     if (!visible) return;
@@ -59,6 +60,12 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
   };
   // The details open scrolled to the bottom, where the category grid is. Later growth (switching tabs) leaves the scroll alone.
   useEffect(() => { atEnd.current = false; }, [step, visible]);
+  // Next goes straight to typing the title: keyboard up, any text selected.
+  useEffect(() => {
+    if (!visible || step !== 'details') return;
+    const h = setTimeout(() => titleRef.current?.focus(), 150);
+    return () => clearTimeout(h);
+  }, [step, visible]);
   const settle = () => { if (!atEnd.current) { atEnd.current = true; scroll.current?.scrollToEnd({ animated: false }); } };
   const head = (
     <View style={s.head}>
@@ -101,7 +108,7 @@ export function AddSheet({ visible, preset, accounts, history, onClose, onSave }
           <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             contentContainerStyle={[bottom, { paddingBottom: 8 }]} onContentSizeChange={settle}>
             <Cap style={s.label}>Title</Cap>
-            <TextInput value={title} onChangeText={setTitle} placeholder="Who or what? (optional)" placeholderTextColor={t.faint} maxLength={40} style={s.input} accessibilityLabel="Title, optional" returnKeyType="done" />
+            <TextInput ref={titleRef} selectTextOnFocus value={title} onChangeText={setTitle} placeholder="Who or what? (optional)" placeholderTextColor={t.faint} maxLength={40} style={s.input} accessibilityLabel="Title, optional" returnKeyType="done" />
             <GroupToggle value={group} onChange={setGroup} />
             <NoteField value={note} onChange={setNote} />
             <Cap style={s.label}>Paid from</Cap>
