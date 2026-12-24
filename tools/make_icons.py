@@ -1,69 +1,72 @@
-#!/usr/bin/env python3
-"""Generate Tally icons with only the stdlib: a tally mark (four strokes + slash) via signed-distance fields.
+"""Generates the app icon set into app/assets. Run: python3 tools/make_icons.py (needs Pillow).
+Concept: a gold price tag (tag every payment) with a tally of four strokes struck through, on ledger-ruled ink."""
+from PIL import Image, ImageDraw, ImageFilter
+import os
 
-Usage: python3 tools/make_icons.py <assets-dir>
-"""
-import math, struct, sys, zlib
-from pathlib import Path
+S = 2048
+OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'assets')
+INK, PAPER = (13, 13, 11), (243, 240, 230)
+GOLD_TOP, GOLD_BOT = (247, 218, 130), (190, 136, 34)
 
-BG = (11, 11, 15)
-GREEN, TEAL, WHITE = (52, 211, 153), (45, 212, 191), (255, 255, 255)
+def tag_shapes(scale):
+    """Returns (body_mask, cut_mask): the tag silhouette, and the tally + hole punched out of it."""
+    w, h, ch = 1020 * scale, 1240 * scale, 330 * scale
+    x0, y0 = (S - w) / 2, (S - h) / 2
+    body = Image.new('L', (S, S), 0); d = ImageDraw.Draw(body)
+    d.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=150 * scale, fill=255)
+    d.polygon([(x0 + w - ch, y0 - 2), (x0 + w + 2, y0 - 2), (x0 + w + 2, y0 + ch)], fill=0)   # chamfer
+    d.polygon([(x0 + w - ch, y0), (x0 + w, y0 + ch), (x0 + w - ch * .15, y0 + ch * .15)], fill=0)
+    cut = Image.new('L', (S, S), 0); c = ImageDraw.Draw(cut)
+    hr = 62 * scale; hx, hy = x0 + w - 150 * scale, y0 + 150 * scale
+    c.ellipse([hx - hr, hy - hr, hx + hr, hy + hr], fill=255)                                  # string hole
+    bw, gap, bh = 96 * scale, 72 * scale, 560 * scale
+    tw = 4 * bw + 3 * gap; bx, by = x0 + (w - tw) / 2 - 20 * scale, y0 + h * 0.5 - bh * 0.42
+    for i in range(4):
+        x = bx + i * (bw + gap)
+        c.rounded_rectangle([x, by, x + bw, by + bh], radius=bw / 2, fill=255)
+    c.line([(bx - 70 * scale, by + bh * .86), (bx + tw + 70 * scale, by + bh * .16)], fill=255, width=int(88 * scale))
+    for p in ((bx - 70 * scale, by + bh * .86), (bx + tw + 70 * scale, by + bh * .16)):
+        r = 44 * scale; c.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=255)
+    return body, cut
+
+def gold():
+    g = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(g)
+    for y in range(S):
+        t = y / S
+        d.line([(0, y), (S, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(GOLD_TOP, GOLD_BOT)) + (255,))
+    return g
+
+def tag(scale=1.0, mono=False, tilt=-12):
+    body, cut = tag_shapes(scale)
+    layer = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    fill = Image.new('RGBA', (S, S), (255, 255, 255, 255)) if mono else gold()
+    layer.paste(fill, (0, 0), body)
+    alpha = layer.getchannel('A')
+    alpha.paste(0, (0, 0), cut) if mono else None
+    if mono: layer.putalpha(alpha)
+    else:
+        ink = Image.new('RGBA', (S, S), INK + (255,)); layer.paste(ink, (0, 0), cut)
+    return layer.rotate(tilt, resample=Image.BICUBIC, center=(S / 2, S / 2))
+
+def background():
+    bg = Image.new('RGBA', (S, S), INK + (255,)); d = ImageDraw.Draw(bg)
+    for y in range(160, S, 170):
+        d.line([(0, y), (S, y)], fill=PAPER + (9,), width=4)
+    glow = Image.new('L', (S, S), 0); ImageDraw.Draw(glow).ellipse([S * .15, S * .15, S * .85, S * .85], fill=90)
+    glow = glow.filter(ImageFilter.GaussianBlur(280))
+    bg.paste(Image.new('RGBA', (S, S), (229, 185, 78, 255)), (0, 0), glow.point(lambda v: v // 3))
+    return bg
+
+def shadowed(t):
+    sh = Image.new('RGBA', (S, S), (0, 0, 0, 0)); sh.paste((0, 0, 0, 150), (0, 0), t.getchannel('A'))
+    sh = sh.filter(ImageFilter.GaussianBlur(40)); out = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    out.alpha_composite(sh, (0, 30)); out.alpha_composite(t); return out
+
 N = 1024
-BARS = [(-0.21 + 0.14 * i) for i in range(4)]
-HALF_H, R = 0.24, 0.05
-SLASH = ((-0.31, 0.15), (0.31, -0.15))
-
-
-def seg(px, py, ax, ay, bx, by):
-    dx, dy = bx - ax, by - ay
-    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-    return math.hypot(px - ax - t * dx, py - ay - t * dy)
-
-
-def cov(d):  # 1px anti-alias
-    return max(0.0, min(1.0, 0.5 - d * N))
-
-
-def mix(a, b, t):
-    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
-
-
-def render(path, scale, mode):
-    """mode: 'full' (opaque bg), 'fg' (transparent bg), 'mono' (white, transparent bg), 'bg' (flat)."""
-    rows = []
-    for j in range(N):
-        y = ((j + 0.5) / N - 0.5) / scale
-        row = bytearray()
-        for i in range(N):
-            x = ((i + 0.5) / N - 0.5) / scale
-            if mode == 'bg':
-                row += bytes((*BG, 255)); continue
-            bars = max(cov((seg(x, y, bx, -HALF_H, bx, HALF_H) - R) * scale) for bx in BARS)
-            slash = cov((seg(x, y, *SLASH[0], *SLASH[1]) - R) * scale)
-            a = max(bars, slash)
-            if mode == 'mono':
-                row += bytes((255, 255, 255, int(a * 255))); continue
-            col = mix(GREEN, TEAL, (y + HALF_H) / (2 * HALF_H))
-            if slash > 0 and slash >= bars: col = WHITE
-            if mode == 'full':
-                halo = max(0.0, 1 - math.hypot(x, y) / 0.8) ** 2 * 0.18
-                base = mix(BG, GREEN, halo)
-                c = mix(base, col, a)
-                row += bytes((int(c[0]), int(c[1]), int(c[2]), 255))
-            else:
-                row += bytes((*[int(v) for v in col], int(a * 255)))
-        rows.append(bytes([0]) + bytes(row))
-    raw = b''.join(rows)
-    def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-    png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', N, N, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
-    Path(path).write_bytes(png)
-
-
-if __name__ == '__main__':
-    out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
-    render(out / 'icon.png', 1.0, 'full')
-    render(out / 'android-icon-foreground.png', 0.66, 'fg')   # inside the adaptive-icon safe zone
-    render(out / 'android-icon-background.png', 1.0, 'bg')
-    render(out / 'android-icon-monochrome.png', 0.66, 'mono')
-    render(out / 'splash-icon.png', 0.5, 'fg')
-    print('icons written to', out)
+rs = lambda im: im.resize((N, N), Image.LANCZOS)
+rs(background()).save(f'{OUT}/android-icon-background.png')
+rs(tag(0.82)).save(f'{OUT}/android-icon-foreground.png')            # inside the adaptive safe zone
+rs(tag(0.82, mono=True)).save(f'{OUT}/android-icon-monochrome.png')
+full = background(); full.alpha_composite(shadowed(tag(1.0))); rs(full).convert('RGB').save(f'{OUT}/icon.png')
+rs(tag(1.0)).save(f'{OUT}/splash-icon.png')
+print('icons written to', os.path.abspath(OUT))
