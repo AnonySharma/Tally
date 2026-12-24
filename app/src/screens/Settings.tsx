@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, View } from 'react-native';
-import { Archive, BarChart3, Bell, BookOpen, CircleHelp, Eye, EyeOff, FileSpreadsheet, Info, LayoutGrid, Lock as LockIcon, Palette, PiggyBank, Plus, Repeat, RotateCcw, ShieldCheck, Smartphone, Wallet, type LucideIcon } from 'lucide-react-native';
+import { Archive, BarChart3, Bell, BookOpen, CircleHelp, Eye, EyeOff, FileSpreadsheet, Info, LayoutGrid, Lock as LockIcon, Palette, PiggyBank, Plus, Radio, Repeat, RotateCcw, ShieldCheck, Smartphone, Wallet, type LucideIcon } from 'lucide-react-native';
 import type { Account } from '../../modules/tally-capture/src';
 import * as Tally from '../../modules/tally-capture/src';
 import * as LocalAuth from 'expo-local-authentication';
@@ -15,7 +15,7 @@ import { useStyles } from '../theme';
 import { Cap, Header, Mark, Slip, Text } from '../ui';
 import { APP_VERSION } from '../about';
 
-type Page = 'home' | 'accounts' | 'nightly' | 'organise' | 'budgets' | 'recurring' | 'guide' | 'about' | 'theme' | 'apps' | 'faq' | 'status';
+type Page = 'home' | 'capture' | 'data' | 'help' | 'accounts' | 'nightly' | 'organise' | 'budgets' | 'recurring' | 'guide' | 'about' | 'theme' | 'apps' | 'faq' | 'status';
 type Props = {
   onClose: () => void; onSaveAccounts: (a: Account[]) => void; onReview: (r: Review) => void; onPreview: () => void;
   accounts: Account[]; onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>;
@@ -24,7 +24,7 @@ type Props = {
 };
 
 const TITLES: Record<Page, string> = {
-  home: 'Settings', accounts: 'Accounts and balances', nightly: 'Nightly check', organise: 'Categories & sections', budgets: 'Budgets and payday',
+  home: 'Settings', capture: 'Capture', data: 'Data', help: 'Help and about', accounts: 'Accounts and balances', nightly: 'Nightly check', organise: 'Categories & sections', budgets: 'Budgets and payday',
   recurring: 'Recurring payments', guide: 'Setup guide', about: 'About Tally', theme: 'Theme', apps: 'Payment apps', faq: 'FAQ and fixes', status: 'Capture status',
 };
 
@@ -55,10 +55,8 @@ export function Settings({ accounts, onClose, onSaveAccounts, onReview, onPrevie
           <Slip><StatusRow go={go} /></Slip>
           <Section title="Money"><MoneyList go={go} onInsights={onInsights} accounts={accounts.length} /></Section>
           <Section title="Tagging"><TaggingList go={go} /></Section>
-          <Section title="Capture"><CaptureList go={go} /></Section>
           <Section title="Privacy and look"><LookList go={go} /></Section>
-          <Section title="Data" note={msg} err={/failed/.test(msg)}><DataList run={run} restoreTap={restoreTap} sure={sure} /></Section>
-          <Section title="Help"><HelpList go={go} /></Section>
+          <Section title="More"><MoreList go={go} /></Section>
           <Pressable onPress={() => go('about')} accessibilityRole="button" accessibilityLabel={`About Tally, version ${APP_VERSION}`} style={s.about}>
             <Mark size={30} />
             <Text style={s.aboutName}>TALLY</Text>
@@ -66,6 +64,9 @@ export function Settings({ accounts, onClose, onSaveAccounts, onReview, onPrevie
           </Pressable>
         </ScrollView>
       )}
+      {page === 'capture' && <ListPage><CaptureList go={go} /></ListPage>}
+      {page === 'data' && <ListPage note={msg} err={/failed/.test(msg)}><DataList run={run} restoreTap={restoreTap} sure={sure} /></ListPage>}
+      {page === 'help' && <ListPage><HelpList go={go} /></ListPage>}
       {page === 'accounts' && (
         <Page scroll={false}>
           <Note>Change a balance to re-base it from now, e.g. after salary lands.</Note>
@@ -83,6 +84,17 @@ export function Settings({ accounts, onClose, onSaveAccounts, onReview, onPrevie
       {page === 'recurring' && <Recurring accounts={accounts} />}
       {page === 'about' && <About onIntro={onIntro} />}
     </View>
+  );
+}
+
+/** A page that is just one slip of rows (the menus behind "More"). */
+function ListPage({ note, err, children }: { note?: string; err?: boolean; children: React.ReactNode }) {
+  const s = useStyles(mk);
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
+      <Slip>{children}</Slip>
+      {!!note && <Text style={[s.note, { marginTop: 12, marginBottom: 0 }, err && s.err]} accessibilityLiveRegion="polite">{note}</Text>}
+    </ScrollView>
   );
 }
 
@@ -107,6 +119,17 @@ function StatusRow({ go }: { go: (p: Page) => void }) {
     return () => sub.remove();
   }, []);
   return <Row icon={ShieldCheck} label={ok ? 'Catching your payments' : 'Not catching payments'} sub={ok ? 'Notification access is on and tracking is on' : 'Something needs fixing. Tap to see what'} onPress={() => go('status')} last />;
+}
+
+/** The rarely-touched menus, one row each. */
+function MoreList({ go }: { go: (p: Page) => void }) {
+  return (
+    <View>
+      <Row icon={Radio} label="Capture" sub="Notification tracking, quick-add, payment apps" onPress={() => go('capture')} />
+      <Row icon={Archive} label="Data" sub="Export, full backup, restore" onPress={() => go('data')} />
+      <Row icon={CircleHelp} label="Help and about" sub="Setup guide, FAQ, capture status, about" onPress={() => go('help')} last />
+    </View>
+  );
 }
 
 function MoneyList({ go, onInsights, accounts }: { go: (p: Page) => void; onInsights: () => void; accounts: number }) {
@@ -181,6 +204,7 @@ function HelpList({ go }: { go: (p: Page) => void }) {
   return (
     <View>
       <Row icon={BookOpen} label="Setup guide" sub="Step by step: access, apps, tagging" onPress={() => go('guide')} />
+      <Row icon={ShieldCheck} label="Check capture status" sub="Is Tally able to see your payments?" onPress={() => go('status')} />
       <Row icon={CircleHelp} label="FAQ and fixes" sub="Missing payments, restricted setting, balances, cards" onPress={() => go('faq')} />
       <Row icon={Info} label="About and privacy" sub="Version, what is stored, source" onPress={() => go('about')} last />
     </View>
