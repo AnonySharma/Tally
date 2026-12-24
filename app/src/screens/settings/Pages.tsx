@@ -7,6 +7,7 @@ import { AccountRow } from '../../components/AccountRow';
 import { TagGrid } from '../../components/TagGrid';
 import { FormSheet, fmtTime, Label, Note, Page, Row, Toggle } from '../../components/SettingsKit';
 import { ICONS, tagIn, useConfig, type Review } from '../../config';
+import { lastPosted } from '../../recurring';
 import { APP_VERSION, AUTHOR, GITHUB_URL, ISSUES_URL, PACKAGE_ID, REPO_URL } from '../../about';
 import { mono, THEMES, useStyles, useTheme, type Theme, type ThemePref } from '../../theme';
 import { Btn, Cap, IconBtn, Leader, Mark, Rule, Seg, Slip, Text, TextInput } from '../../ui';
@@ -168,7 +169,7 @@ function BudgetList({ kind, total }: { kind: 'cat' | 'sec'; total: number }) {
   const s = useStyles(mk); const t = useTheme();
   const { config, setConfig } = useConfig();
   const set = (id: string, v: string) => {
-    const n = Math.round(Number(v.replace(/[^0-9]/g, '')));
+    const n = Math.round(parseFloat(v.replace(/[^0-9.]/g, '')) || 0);
     const key = kind === 'cat' ? 'budgets' : 'sectionBudgets';
     const b = { ...config[key] }; if (n > 0) b[id] = n; else delete b[id];
     setConfig({ ...config, [key]: b });
@@ -237,7 +238,7 @@ function RecurringSheet({ accounts, onClose }: { accounts: Account[]; onClose: (
   const ok = !!name.trim() && amt > 0 && !!tag && !!acct;
   const add = () => {
     if (!ok) return;
-    setConfig({ ...config, recurring: [...config.recurring, { id: String(Date.now()), name: name.trim(), amount: amt, tag: tag!, account: acct, day: d, last: '' }] });
+    setConfig({ ...config, recurring: [...config.recurring, { id: String(Date.now()), name: name.trim(), amount: amt, tag: tag!, account: acct, day: d, last: lastPosted(d) }] });
     onClose();
   };
   return (

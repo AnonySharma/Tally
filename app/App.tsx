@@ -21,7 +21,7 @@ import { Insights } from './src/screens/Insights';
 import { History } from './src/screens/History';
 import { Summary } from './src/screens/Summary';
 import { Lock } from './src/screens/Lock';
-import { dueRecurring, monthKey } from './src/recurring';
+import { dueRecurring } from './src/recurring';
 import { nudges } from './src/budgets';
 import { ThemeProvider, useTheme } from './src/theme';
 import { AccountsSheet, AddSheet, EditSheet } from './src/screens/Sheets';
@@ -78,7 +78,8 @@ function Root() {
     return () => { sub.remove(); app.remove(); };
   }, [reload]);
 
-  const queue = useMemo(() => txns.filter(t => !t.tag).sort((a, b) => b.ts - a.ts), [txns]);
+  // Oldest first: a payment that arrives while one is being tagged joins the end instead of replacing the slip under the finger.
+  const queue = useMemo(() => txns.filter(t => !t.tag).sort((a, b) => a.ts - b.ts), [txns]);
   const recent = useMemo(() => txns.filter(t => t.tag).sort((a, b) => b.ts - a.ts).slice(0, 25), [txns]);
   const setupDone = access && alerts;
 
@@ -109,8 +110,10 @@ function Root() {
   useEffect(() => {
     const due = dueRecurring(config.recurring, now);
     if (!due.length) return;
-    due.forEach(r => Tally.addManual(r.amount, r.tag, r.account, r.amount, { note: 'Recurring' }, r.name));
-    updateConfig({ ...config, recurring: config.recurring.map(r => (due.includes(r) ? { ...r, last: monthKey(now) } : r)) });
+    due.forEach(d => Tally.addManual(d.r.amount, d.r.tag, d.r.account, d.r.amount, { note: 'Recurring' }, d.r.name, d.at));
+    const posted = new Map<string, string>();
+    due.forEach(d => posted.set(d.r.id, d.month));
+    updateConfig({ ...config, recurring: config.recurring.map(r => (posted.has(r.id) ? { ...r, last: posted.get(r.id)! } : r)) });
     setTxns(Tally.listTxns());
   }, [dayStr, config.recurring]);
   useEffect(() => { Tally.scheduleReview(rv.on, rv.hour, rv.minute, rv.takeover); }, [rv.on, rv.hour, rv.minute, rv.takeover]);
@@ -139,11 +142,11 @@ function Root() {
     if (msgs.length) ToastAndroid.show(msgs.join('\n'), ToastAndroid.LONG);
   };
 
-  const finish = (id: string, tag: string, account: string | null, share: number, x: Extra = {}, refund?: number) => {
+  const finish = (id: string, tag: string, account: string | null, share: number, x: Extra = {}, refund?: number, quiet = false) => {
     Tally.classify(id, tag, account, share, x);
     if (refund != null) Tally.patchTxn(id, { refund });
     const all = Tally.listTxns(); setTxns(all);
-    afterTag(all, tag, share);
+    if (!quiet) afterTag(all, tag, share);
   };
   const remove = (ids: string[]) => { Tally.deleteTxns(ids); setTxns(Tally.listTxns()); };
   const settle = (ids: string[], settled: boolean) => { ids.forEach(i => Tally.patchTxn(i, { settled })); setTxns(Tally.listTxns()); };
@@ -214,7 +217,7 @@ function Root() {
           afterTag(all, tag, share);
         }} />
       <EditSheet txn={editing} accounts={accounts} onClose={() => setEditing(null)}
-        onPick={(t, account, note, refund) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group }, refund); setEditing(null); }} />
+        onPick={(t, account, note, refund) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group }, refund, editing.tag === t); setEditing(null); }} />
       <AccountsSheet visible={editingAccounts} accounts={accounts} onClose={() => setEditingAccounts(false)} onSave={saveAccounts} />
     </Shell>
     </ConfigCtx.Provider>

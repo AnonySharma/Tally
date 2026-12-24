@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import type { Txn } from '../../modules/tally-capture/src';
+import { mine } from '../accounts';
 import { ICONS, tagIn, useConfig } from '../config';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { ago, rupees } from '../format';
@@ -29,8 +30,8 @@ export function PaymentRow({ txn, onPress, onLongPress, selected, when }: { txn:
         <Text style={s.meta} numberOfLines={1}>{tag?.label ?? txn.tag}{txn.group ? ` · ${txn.group}` : ''} · {when ?? ago(txn.ts)}</Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
-        <Text style={s.amt}>{rupees(txn.share ?? txn.amount)}</Text>
-        {txn.share != null && txn.share < txn.amount && <Text style={s.meta}>of {rupees(txn.amount)}</Text>}
+        <Text style={s.amt}>{rupees(mine(txn))}</Text>
+        {mine(txn) < txn.amount && <Text style={s.meta}>of {rupees(txn.amount)}</Text>}
       </View>
     </Pressable>
   );

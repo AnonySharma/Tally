@@ -11,7 +11,7 @@ import {
 export type Cat = { id: string; label: string; icon: string; color: string };
 export type Hint = { contains: string; tag: string };
 /** `other` is the id of this section's catch-all category ("Other"). `null` means the user removed it; `undefined` means not migrated yet. */
-export type Section = { id: string; name: string; tags: string[]; other?: string | null };
+export type Section = { id: string; name: string; tags: string[]; other?: string | null; /** Not spending: transfers, EMI, card bills. Left out of totals unless asked for. */ moves?: boolean };
 export type Review = { on: boolean; hour: number; minute: number; takeover: boolean; doneDay: string };
 export type Config = { tags: Cat[]; sections: Section[]; groups: string[]; hints: Hint[]; review: Review; theme: 'dark' | 'light' | 'auto'; introSeen: boolean; /** Monthly limit per category id, in rupees. */ budgets: Record<string, number>; /** Ask for fingerprint / PIN when opening the app. */ lock: boolean; /** Fixed monthly payments (rent, EMI) added automatically. */ recurring: Recurring[]; /** Monthly limit per section id, in rupees: all its categories together. */ sectionBudgets: Record<string, number>; /** How many people a group bill is usually split between: by split-group name, and '' for the last one used. */ groupPeople: Record<string, number> };
 export type Recurring = { id: string; name: string; amount: number; tag: string; account: string | null; /** Day of month, 1-28. */ day: number; /** 'YYYY-MM' it last posted. */ last: string };
@@ -450,6 +450,7 @@ export const DEFAULT_SECTIONS: Section[] = [
  {
   id: "s_money_moves",
   name: "Money Moves",
+  moves: true,
   tags: [
    "Self Account Transfers",
    "Credit Card Bill Payment",
@@ -495,6 +496,9 @@ export function withOthers(tags: Cat[], sections: Section[]): { tags: Cat[]; sec
   });
   return { tags: out, sections: next };
 }
+/** Category ids that are money moving around rather than spending (Section.moves). */
+export const moveTags = (c: { sections: Section[] }): Set<string> => new Set(c.sections.filter((s) => s.moves).flatMap((s) => s.tags));
+
 export const DEFAULT_REVIEW: Review = { on: false, hour: 22, minute: 30, takeover: true, doneDay: '' };
 export const DEFAULT_CONFIG: Config = { tags: DEFAULT_TAGS, sections: DEFAULT_SECTIONS, groups: [], hints: [], review: DEFAULT_REVIEW, theme: 'dark', introSeen: false, budgets: {}, lock: false, recurring: [], sectionBudgets: {}, groupPeople: {} };
 
@@ -515,6 +519,8 @@ export function parseConfig(json: string): Config {
   try { c = JSON.parse(json); } catch {}
   const fresh = !c.tags?.length;
   const { tags, sections } = withOthers(fresh ? DEFAULT_TAGS : c.tags!, fresh ? DEFAULT_SECTIONS : sectionsFor(c.tags!, c.sections));
+  // Older saves found transfers by the section's name; keep that working once, then the flag is what counts.
+  if (!sections.some((s) => s.moves !== undefined)) sections.forEach((s) => { if (/^money moves$/i.test(s.name.trim())) s.moves = true; });
   const money = (m: unknown): Record<string, number> => {
     const out: Record<string, number> = {};
     if (m && typeof m === 'object') for (const [k, v] of Object.entries(m)) if (typeof v === 'number' && v > 0) out[k] = v;

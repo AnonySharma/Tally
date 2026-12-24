@@ -3,7 +3,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { tagIn, useConfig } from '../config';
+import { mine } from '../accounts';
+import { moveTags, tagIn, useConfig } from '../config';
 import { defaultMonth, firstMonth, monthBill, monthLabel, monthOf, sameMonth, shiftMonth, type Month } from '../summary';
 import { rupees } from '../format';
 import { mono, onPaper, useStyles, useTheme, type Theme } from '../theme';
@@ -26,7 +27,7 @@ export function Summary({ txns, accounts, onClose }: { txns: Txn[]; accounts: Ac
   const b = useMemo(() => monthBill(txns, accounts, config, month), [txns, accounts, config, month]);
   const { d } = b;
   const delta = d.prev && d.prev > 0 ? ((d.spent - d.prev) / d.prev) * 100 : null;
-  const hasMoves = config.sections.some(x => x.name === 'Money Moves');
+  const hasMoves = moveTags(config).size > 0;
   const topCats = d.cats.slice(0, 5);
   const serial = `${month.y}${String(month.m + 1).padStart(2, '0')}-${String(d.count).padStart(3, '0')}`;
   const over = b.budgets.filter(x => x.pct >= 1).length;
@@ -75,7 +76,7 @@ export function Summary({ txns, accounts, onClose }: { txns: Txn[]; accounts: Ac
                   <>
                     <Rule style={{ marginTop: 14, marginBottom: 8 }} />
                     <Cap>Biggest payment</Cap>
-                    <Leader left={d.biggest.merchant} right={rupees(d.biggest.share ?? d.biggest.amount)} style={p.line} />
+                    <Leader left={d.biggest.merchant} right={rupees(mine(d.biggest))} style={p.line} />
                   </>
                 )}
 

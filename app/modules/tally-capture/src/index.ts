@@ -27,7 +27,7 @@ export type Account = { id: string; name: string; kind: 'bank' | 'cash'; base: n
 interface TallyNative {
   list(): string;
   classify(id: string, tag: string, account: string | null, share: number, group: string | null, note: string | null): boolean;
-  addManual(amount: number, tag: string, merchant: string, account: string | null, share: number, group: string | null, note: string | null): string;
+  addManual(amount: number, tag: string, merchant: string, account: string | null, share: number, group: string | null, note: string | null, ts: number): string;
   config(): string;
   saveConfig(json: string): void;
   accounts(): string;
@@ -56,8 +56,9 @@ export const listTxns = (): Txn[] => JSON.parse(native.list());
 export type Extra = { group?: string | null; note?: string | null };
 export const classify = (id: string, tag: string, account: string | null, share: number, x: Extra = {}) =>
   native.classify(id, tag, account, share, x.group ?? null, x.note ?? null);
-export const addManual = (amount: number, tag: string, account: string | null, share: number, x: Extra = {}, merchant = 'Cash / manual') =>
-  native.addManual(amount, tag, merchant, account, share, x.group ?? null, x.note ?? null);
+/** `ts` backdates the payment (recurring items posted late); 0 or omitted means now. */
+export const addManual = (amount: number, tag: string, account: string | null, share: number, x: Extra = {}, merchant = 'Cash / manual', ts = 0) =>
+  native.addManual(amount, tag, merchant, account, share, x.group ?? null, x.note ?? null, ts);
 export const loadConfig = (): string => native.config();
 export const saveConfig = (json: string) => native.saveConfig(json);
 export const listAccounts = (): Account[] => JSON.parse(native.accounts());

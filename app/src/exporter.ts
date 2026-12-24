@@ -1,10 +1,11 @@
 import * as Tally from '../modules/tally-capture/src';
 import type { Account, Txn } from '../modules/tally-capture/src';
+import { mine } from './accounts';
 import type { Config } from './config';
 
 const q = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-const stamp = () => new Date().toISOString().slice(0, 10);
 const pad = (n: number) => String(n).padStart(2, '0');
+const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
 /** One row per payment, oldest first. Opens cleanly in Sheets/Excel. */
 export function toCsv(txns: Txn[], accounts: Account[], config: Config): string {
@@ -13,7 +14,7 @@ export function toCsv(txns: Txn[], accounts: Account[], config: Config): string 
   const head = ['date', 'time', 'amount', 'your_share', 'merchant', 'category', 'paid_from', 'group', 'note', 'app', 'source', 'ref'];
   const rows = [...txns].sort((a, b) => a.ts - b.ts).map(t => {
     const d = new Date(t.ts);
-    return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`, t.amount, t.share ?? t.amount,
+    return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`, t.amount, mine(t),
       t.merchant, t.tag ? label.get(t.tag) ?? t.tag : '', t.account ? acct.get(t.account) ?? '' : '', t.group, t.note, t.app, t.source, t.ref].map(q).join(',');
   });
   return '\uFEFF' + [head.join(','), ...rows].join('\r\n');

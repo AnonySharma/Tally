@@ -4,7 +4,7 @@ import { Moon, Plus } from 'lucide-react-native';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { BalanceCards } from '../components/BalanceCards';
 import { mine } from '../accounts';
-import { ICONS, tagIn, useConfig } from '../config';
+import { ICONS, moveTags, tagIn, useConfig } from '../config';
 import { ago, rupees } from '../format';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
 import { Btn, Cap, Leader, Rule, Slip, Stamp, Text } from '../ui';
@@ -18,7 +18,9 @@ type Props = {
 export function Nightly({ today, txns, accounts, preview, onEdit, onAdd, onDone, onBalance }: Props) {
   const s = useStyles(mk);
   const th = useTheme();
-  const spent = today.reduce((n, t) => n + mine(t), 0);
+  const { config } = useConfig();
+  const moves = moveTags(config);
+  const spent = today.filter(t => !t.tag || !moves.has(t.tag)).reduce((n, t) => n + mine(t), 0);
   return (
     <View style={s.wrap}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 130 }} showsVerticalScrollIndicator={false}>

@@ -1,6 +1,6 @@
 import type { Account, Txn } from '../modules/tally-capture/src';
-import type { Config } from './config';
-import { mine } from './accounts';
+import { moveTags, type Config } from './config';
+import { debit, mine } from './accounts';
 
 export type Period = 'month' | '30d' | 'all';
 const DAY = 86400000;
@@ -8,14 +8,15 @@ const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDat
 
 const range = (p: Period, now: Date, txns: Txn[]): [number, number, number, number] => {
   const today = startOfDay(now);
-  if (p === 'month') { const a = new Date(now.getFullYear(), now.getMonth(), 1).getTime(); const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(); return [a, today + DAY, prev, a]; }
+  if (p === 'month') { const a = new Date(now.getFullYear(), now.getMonth(), 1).getTime(); const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(); // Month so far against the same days of last month, not the whole of it.
+    return [a, today + DAY, prev, Math.min(a, prev + (today + DAY - a))]; }
   if (p === '30d') return [today - 29 * DAY, today + DAY, today - 59 * DAY, today - 29 * DAY];
   const first = txns.reduce((m, t) => Math.min(m, t.ts), Date.now());
   return [startOfDay(new Date(first)), today + DAY, 0, 0];
 };
 
 export function compute(txns: Txn[], accounts: Account[], config: Config, p: Period, includeMoves: boolean, now = new Date()) {
-  const moves = new Set(config.sections.filter(s => s.name === 'Money Moves').flatMap(s => s.tags));
+  const moves = moveTags(config);
   const usable = txns.filter(t => t.tag && (includeMoves || !moves.has(t.tag)));
   const [from, to, pFrom, pTo] = range(p, now, usable);
   const inRange = usable.filter(t => t.ts >= from && t.ts < to);
@@ -25,7 +26,7 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
   const prev = p === 'all' ? null : sum(usable.filter(t => t.ts >= pFrom && t.ts < pTo));
   const days = Math.max(1, Math.round((Math.min(to, startOfDay(now) + DAY) - from) / DAY));
 
-  const nBars = Math.min(days, 30);
+  const nBars = p === 'month' ? Math.min(days, 31) : Math.min(days, 30);
   const barStart = startOfDay(now) - (nBars - 1) * DAY;
   const bars = Array.from({ length: nBars }, (_, i) => ({ day: barStart + i * DAY, v: 0 }));
   usable.forEach(t => { const i = Math.floor((startOfDay(new Date(t.ts)) - barStart) / DAY); if (i >= 0 && i < nBars) bars[i].v += mine(t); });
@@ -38,14 +39,16 @@ export function compute(txns: Txn[], accounts: Account[], config: Config, p: Per
   const share = mine;
   const cats = group(t => t.tag, share);
   const merchants = group(t => (t.merchant && t.merchant !== 'Cash / manual' ? t.merchant : null), share).slice(0, 5);
-  const byAccount = group(t => t.account, t => t.amount).map(r => ({ ...r, acct: accounts.find(a => a.id === r.key) }));
+  const byAccount = group(t => t.account, debit).map(r => ({ ...r, acct: accounts.find(a => a.id === r.key) }));
   const groups = group(t => (t.group ? t.group : null), t => t.amount).map(r => {
     const rows = inRange.filter(t => t.group === r.key);
-    const mineSum = rows.reduce((n, t) => n + (t.share ?? t.amount), 0);
-    const open = rows.filter(t => !t.settled && t.amount > (t.share ?? t.amount));
+    const mineSum = rows.reduce((n, t) => n + mine(t), 0);
+    // What friends owe is a running balance, not a monthly figure: it covers every payment of the group, whatever period is shown.
+    const all = txns.filter(t => t.tag && t.group === r.key);
+    const open = all.filter(t => !t.settled && t.amount > (t.share ?? t.amount));
     const owed = open.reduce((n, t) => n + t.amount - (t.share ?? t.amount), 0);
-    const back = rows.filter(t => t.settled).reduce((n, t) => n + t.amount - (t.share ?? t.amount), 0);
-    return { name: r.key as string, paid: r.v, mine: mineSum, owed, back, openIds: open.map(t => t.id), settledIds: rows.filter(t => t.settled && t.amount > (t.share ?? t.amount)).map(t => t.id), n: r.n };
+    const back = all.filter(t => t.settled).reduce((n, t) => n + t.amount - (t.share ?? t.amount), 0);
+    return { name: r.key as string, paid: r.v, mine: mineSum, owed, back, openIds: open.map(t => t.id), settledIds: all.filter(t => t.settled && t.amount > (t.share ?? t.amount)).map(t => t.id), n: r.n };
   });
   const biggest = inRange.reduce<Txn | null>((m, t) => (!m || share(t) > share(m) ? t : m), null);
   return { count: inRange.length, spent, gross, owed: groups.reduce((n, g) => n + g.owed, 0), prev, days, perDay: spent / days, bars, cats, merchants, byAccount, groups, biggest };

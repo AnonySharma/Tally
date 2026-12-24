@@ -3,13 +3,13 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ArrowDownRight, ArrowUpRight, Check, Receipt } from 'lucide-react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Account, Txn } from '../../modules/tally-capture/src';
-import { ICONS, tagIn, useConfig } from '../config';
+import { ICONS, moveTags, tagIn, useConfig } from '../config';
 import { bySection, compute, SECTION_COLORS, subscriptions, type Period } from '../insights';
 import { rupees } from '../format';
 import { Badge } from '../components/AccountsEditor';
 import { mono, onPaper, useStyles, useTheme, type Theme } from '../theme';
 import { Legend, Pie, type Slice } from '../components/Donut';
-import { bankStyle } from '../accounts';
+import { bankStyle, mine } from '../accounts';
 import { Cap, Header, IconBtn, Rule, Seg, Slip, Stamp, Text } from '../ui';
 
 const PERIODS: { id: Period; label: string }[] = [{ id: 'month', label: 'This month' }, { id: '30d', label: '30 days' }, { id: 'all', label: 'All time' }];
@@ -32,12 +32,13 @@ export function Insights({ txns, accounts, onClose, onSettle, onSummary }: { txn
   const [view, setView] = useState<View_>('sec');
   const subs = useMemo(() => subscriptions(txns), [txns]);
   const d = useMemo(() => compute(txns, accounts, config, period, moves), [txns, accounts, config, period, moves]);
+  const pct = (v: number) => (d.spent > 0 ? Math.round((v / d.spent) * 100) : 0);
   const maxBar = Math.max(1, ...d.bars.map(b => b.v));
   const delta = d.prev && d.prev > 0 ? ((d.spent - d.prev) / d.prev) * 100 : null;
-  const hasMoves = config.sections.some(x => x.name === 'Money Moves');
+  const hasMoves = moveTags(config).size > 0;
 
-  const catRows = useMemo(() => d.cats.map(c => { const tg = tagIn(config, c.key); return { id: c.key, name: tg?.label ?? c.key, color: tg?.color ?? pt.dim, v: c.v, n: c.n, icon: tg?.icon ?? 'dots', limit: config.budgets[c.key] }; }), [d.cats, config, pt]);
-  const secRows = useMemo(() => bySection(d.cats, config).map(x => ({ id: x.id, name: x.name, color: x.color, v: x.v, n: x.n, icon: 'dots', limit: config.sectionBudgets[x.id] })), [d.cats, config]);
+  const catRows = useMemo(() => d.cats.map(c => { const tg = tagIn(config, c.key); return { id: c.key, name: tg?.label ?? c.key, color: tg?.color ?? pt.dim, v: c.v, n: c.n, icon: tg?.icon ?? 'dots', limit: config.budgets[c.key], bv: c.v }; }), [d.cats, config, pt]);
+  const secRows = useMemo(() => bySection(d.cats, config).map(x => ({ id: x.id, name: x.name, color: x.color, v: x.v, n: x.n, icon: 'dots', limit: config.sectionBudgets[x.id], bv: d.cats.filter(c => config.sections.find(s => s.id === x.id)?.tags.includes(c.key)).reduce((n, c) => n + c.v, 0) })), [d.cats, config]);
   const rows = view === 'cat' ? catRows : secRows;
   const slices: Slice[] = useMemo(() => {
     const top = rows.slice(0, 7).map(r => ({ value: r.v, color: r.color, label: r.name }));
@@ -100,12 +101,12 @@ export function Insights({ txns, accounts, onClose, onSettle, onSummary }: { txn
                 {rows.slice(0, 8).map(r => {
                   const I = ICONS[r.icon] ?? ICONS.dots;
                   return (
-                    <View key={r.id} style={p.catRow} accessible accessibilityLabel={`${r.name}: ${rupees(r.v)}, ${Math.round((r.v / d.spent) * 100)} percent`}>
+                    <View key={r.id} style={p.catRow} accessible accessibilityLabel={`${r.name}: ${rupees(r.v)}, ${pct(r.v)} percent`}>
                       <View style={[p.catIcon, { backgroundColor: r.color + '30' }]}>{view === 'cat' ? <I size={17} color={r.color} /> : <View style={{ width: 12, height: 12, backgroundColor: r.color }} />}</View>
                       <View style={{ flex: 1 }}>
                         <View style={p.catTop}><Text style={p.catName} numberOfLines={1}>{r.name}</Text><Text style={p.catVal}>{rupees(r.v)}</Text></View>
                         <View style={p.track}><View style={[p.fill, { width: `${(r.v / maxRow) * 100}%`, backgroundColor: r.color }]} /></View>
-                        <Text style={p.catMeta}>{Math.round((r.v / d.spent) * 100)}% · {r.n} payment{r.n > 1 ? 's' : ''}{period === 'month' && r.limit ? ` · ${Math.round((r.v / r.limit) * 100)}% of ${rupees(r.limit)} budget` : ''}</Text>
+                        <Text style={p.catMeta}>{pct(r.v)}% · {r.n} payment{r.n > 1 ? 's' : ''}{period === 'month' && r.limit ? ` · ${Math.round(((r.bv ?? r.v) / r.limit) * 100)}% of ${rupees(r.limit)} budget` : ''}</Text>
                       </View>
                     </View>
                   );
@@ -184,7 +185,7 @@ export function Insights({ txns, accounts, onClose, onSettle, onSummary }: { txn
                 ))}
               </Slip>
             )}
-            {d.biggest && <Text style={s.foot}>Biggest single spend: {rupees(d.biggest.share ?? d.biggest.amount)} at {d.biggest.merchant}</Text>}
+            {d.biggest && <Text style={s.foot}>Biggest single spend: {rupees(mine(d.biggest))} at {d.biggest.merchant}</Text>}
           </>
         )}
       </ScrollView>

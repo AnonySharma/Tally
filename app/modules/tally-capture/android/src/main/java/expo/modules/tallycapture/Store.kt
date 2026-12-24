@@ -67,11 +67,11 @@ object Store {
     return t
   }
 
-  @Synchronized fun addManual(c: Context, amount: Double, tag: String, merchant: String, account: String?, share: Double, group: String?, note: String?): JSONObject {
+  @Synchronized fun addManual(c: Context, amount: Double, tag: String, merchant: String, account: String?, share: Double, group: String?, note: String?, ts: Long = 0L): JSONObject {
     val all = read(c)
     val t = JSONObject()
       .put("id", UUID.randomUUID().toString()).put("amount", amount).put("merchant", merchant)
-      .put("app", "Manual").put("ts", System.currentTimeMillis()).put("source", "manual").put("tag", tag)
+      .put("app", "Manual").put("ts", if (ts > 0) ts else System.currentTimeMillis()).put("source", "manual").put("tag", tag)
       .put("account", account ?: JSONObject.NULL).put("share", share)
       .put("group", group ?: JSONObject.NULL).put("note", note ?: JSONObject.NULL)
     all.put(t); write(c, all)
@@ -115,13 +115,21 @@ object Store {
     val cal = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
     val start = cal.timeInMillis
     var sum = 0.0
+    val moves = moveTags(c)
     for (i in 0 until all.length()) {
       val t = all.optJSONObject(i) ?: continue
-      if (t.isNull("tag") || t.optLong("ts", 0L) < start) continue
+      if (t.isNull("tag") || t.optString("tag") in moves || t.optLong("ts", 0L) < start) continue
       sum += (if (t.has("share") && !t.isNull("share")) t.optDouble("share", 0.0) else t.optDouble("amount", 0.0)) - t.optDouble("refund", 0.0)
     }
     return sum.coerceAtLeast(0.0)
   }
+
+  /** Categories in sections flagged as money moves (transfers, EMI, card bills): not spending, so the widget leaves them out. */
+  private fun moveTags(c: Context): Set<String> = runCatching {
+    val secs = JSONObject(configJson(c)).optJSONArray("sections") ?: return emptySet()
+    (0 until secs.length()).mapNotNull { secs.optJSONObject(it) }.filter { it.optBoolean("moves") }
+      .flatMap { s -> s.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() }.toSet()
+  }.getOrDefault(emptySet())
 
   /** User-defined categories, groups and merchant hints, as one JSON blob owned by the JS side. */
   @Synchronized fun configJson(c: Context): String = prefs(c).getString("config", "{}") ?: "{}"
