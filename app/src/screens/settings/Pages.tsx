@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import { Bell, Check, Code2, Heart, Minus, Moon, Plus, Repeat, ShieldCheck, Sparkles, Sun, X, SquareArrowOutUpRight, Layers, Bug, Type, type LucideIcon } from 'lucide-react-native';
+import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Bell, Check, Code2, Minus, Moon, Plus, Repeat, ShieldCheck, Sparkles, Sun, X, SquareArrowOutUpRight, Layers, Bug, type LucideIcon } from 'lucide-react-native';
 import * as Tally from '../../../modules/tally-capture/src';
 import type { Account } from '../../../modules/tally-capture/src';
 import { AccountRow } from '../../components/AccountRow';
@@ -329,7 +329,11 @@ export function About({ onIntro }: { onIntro: () => void }) {
   return (
     <Page>
       <AboutHero />
-      <Slip><AboutCard onIntro={onIntro} /></Slip>
+      <Slip><MakerCard /></Slip>
+      <View style={{ height: 18 }} />
+      <Slip><PrivacyCard /></Slip>
+      <View style={{ height: 18 }} />
+      <Slip><CodeCard onIntro={onIntro} /></Slip>
     </Page>
   );
 }
@@ -337,7 +341,7 @@ export function About({ onIntro }: { onIntro: () => void }) {
 function AboutHero() {
   const s = useStyles(mk);
   return (
-    <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 22, gap: 10 }}>
+    <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 24, gap: 10 }}>
       <Mark size={56} />
       <Text style={s.aboutName}>TALLY</Text>
       <Text style={s.heroSub}>Version {APP_VERSION}</Text>
@@ -346,32 +350,55 @@ function AboutHero() {
   );
 }
 
-function AboutCard({ onIntro }: { onIntro: () => void }) {
-  const s = useStyles(mk); const t = useTheme();
+/** The maker, signed like the foot of a bill: avatar, name, one line, two links. */
+function MakerCard() {
+  const s = useStyles(mk);
   const open = (u: string) => Linking.openURL(u).catch(() => {});
   return (
     <View>
       <Cap>Made by</Cap>
-      <Row icon={Heart} label={AUTHOR} sub="Designed and built by one person, for a phone full of UPI apps." />
+      <View style={s.maker}>
+        <Image source={require('../../../assets/author.png')} style={s.avatar} accessibilityIgnoresInvertColors accessibilityLabel="Author avatar" />
+        <View style={{ flex: 1 }}>
+          <Text style={s.makerName}>{AUTHOR}</Text>
+          <Text style={s.body}>Designed and built by one person, for a phone full of UPI apps.</Text>
+        </View>
+      </View>
       {!!GITHUB_URL && <Row icon={SquareArrowOutUpRight} label="GitHub profile" sub={GITHUB_URL.replace('https://', '')} onPress={() => open(GITHUB_URL)} last />}
-      <Cap style={{ marginTop: 18 }}>The code</Cap>
-      {!!REPO_URL && <Row icon={Code2} label="Source code" sub={REPO_URL.replace('https://', '')} onPress={() => open(REPO_URL)} />}
-      {!!ISSUES_URL && <Row icon={Bug} label="Report a problem or idea" sub="Open an issue on the repository" onPress={() => open(ISSUES_URL)} last />}
-      <Text style={[s.sub, { marginTop: 8 }]}>The repository may be private. If a link says “not found”, it is not public yet.</Text>
-      <Cap style={{ marginTop: 18 }}>Built with</Cap>
-      <Leader left="Framework" right="Expo SDK 58 · React Native 0.88" style={s.fact} size={13.5} leftStyle={{ color: t.dim }} rightStyle={s.factVal} />
-      <Leader left="Language" right="TypeScript · Kotlin" style={s.fact} size={13.5} leftStyle={{ color: t.dim }} rightStyle={s.factVal} />
-      <Leader left="Package" right={PACKAGE_ID} style={s.fact} size={13.5} leftStyle={{ color: t.dim }} rightStyle={s.factVal} />
-      <Row icon={Type} label="Fonts" sub="IBM Plex Sans and Mono, SIL Open Font License 1.1" last />
-      <Cap style={{ marginTop: 18 }}>Privacy</Cap>
+    </View>
+  );
+}
+
+function PrivacyCard() {
+  const s = useStyles(mk); const t = useTheme();
+  return (
+    <View>
+      <Cap>Privacy</Cap>
       {FACTS.map((f, i) => (
         <View key={f}>
           <View style={s.fact2}><ShieldCheck size={16} color={t.mid} style={{ marginTop: 2 }} /><Text style={[s.body, { flex: 1, marginTop: 0, color: t.mid }]}>{f}</Text></View>
           {i < FACTS.length - 1 && <Rule />}
         </View>
       ))}
-      <Cap style={{ marginTop: 18 }}>Intro</Cap>
+    </View>
+  );
+}
+
+function CodeCard({ onIntro }: { onIntro: () => void }) {
+  const s = useStyles(mk); const t = useTheme();
+  const open = (u: string) => Linking.openURL(u).catch(() => {});
+  return (
+    <View>
+      <Cap>The app</Cap>
+      {!!REPO_URL && <Row icon={Code2} label="Source code" sub={REPO_URL.replace('https://', '')} onPress={() => open(REPO_URL)} />}
+      {!!ISSUES_URL && <Row icon={Bug} label="Report a problem or idea" sub="Open an issue on the repository" onPress={() => open(ISSUES_URL)} />}
       <Row icon={Sparkles} label="Replay intro" sub="The welcome tour you saw on first launch" onPress={onIntro} last />
+      <Text style={[s.sub, { marginTop: 8, marginBottom: 6 }]}>The repository may be private. If a link says “not found”, it is not public yet.</Text>
+      <Rule />
+      <Leader left="Package" right={PACKAGE_ID} style={s.fact} size={13.5} leftStyle={{ color: t.dim }} rightStyle={s.factVal} />
+      <Leader left="Built with" right="Expo SDK 58 · React Native 0.88" style={s.fact} size={13.5} leftStyle={{ color: t.dim }} rightStyle={s.factVal} />
+      <Leader left="Language" right="TypeScript · Kotlin" style={s.fact} size={13.5} leftStyle={{ color: t.dim }} rightStyle={s.factVal} />
+      <Leader left="Fonts" right="IBM Plex · OFL 1.1" style={s.fact} size={13.5} leftStyle={{ color: t.dim }} rightStyle={s.factVal} />
     </View>
   );
 }
@@ -398,6 +425,9 @@ const mk = (t: Theme) => StyleSheet.create({
   stepNoText: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 13 },
   aboutName: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 22, letterSpacing: 4 },
   heroSub: { color: t.dim, fontFamily: mono, fontSize: 12.5, letterSpacing: 0.6 },
+  maker: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 },
+  avatar: { width: 72, height: 72, borderRadius: 36, borderWidth: 1.5, borderColor: t.line2 },
+  makerName: { color: t.text, fontFamily: mono, fontWeight: '700', fontSize: 18, letterSpacing: 1 },
   fact: { paddingVertical: 9 },
   factVal: { fontFamily: mono, fontWeight: '600', fontSize: 13, color: t.text },
   fact2: { flexDirection: 'row', gap: 10, paddingVertical: 12 },
