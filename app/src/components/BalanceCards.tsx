@@ -190,12 +190,16 @@ function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account
   };
   return (
     <View style={s.stack}>
-      {accounts.map((a, i) => (
-        <Pressable key={a.id} ref={el => { strips.current[a.id] = el; }} collapsable={false} onPress={() => lift(a.id)} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`}
-          style={[s.strip, { zIndex: i }, i === accounts.length - 1 && s.stripLast]}>
-          <StripBody a={a} shown={shownOf(a.id)} bal={figureOf(a, txns)} />
-        </Pressable>
-      ))}
+      {accounts.map((a, i) => {
+        const out = open?.id === a.id;
+        // While its card is out the slot stays, empty, so it is plain where the card goes back.
+        return (
+          <Pressable key={a.id} ref={el => { strips.current[a.id] = el; }} collapsable={false} onPress={() => lift(a.id)} disabled={out} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`}
+            style={[s.strip, { zIndex: i }, i === accounts.length - 1 && s.stripLast, out && s.slot]}>
+            {!out && <StripBody a={a} shown={shownOf(a.id)} bal={figureOf(a, txns)} />}
+          </Pressable>
+        );
+      })}
       {opened && open && (
         <Popup at={open.at} onClose={() => setOpen(null)}
           front={open.front.map(f => { const a = accounts.find(x => x.id === f.id)!; return { ...f, a, last: a.id === accounts[accounts.length - 1].id, shown: shownOf(a.id), bal: figureOf(a, txns) }; })}>
@@ -338,6 +342,7 @@ const mk = (t: Theme) => StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(0,0,0,0.62)' },
   popInner: { position: 'absolute', top: 0, left: 0, right: 0 },
   popCard: { position: 'absolute', borderRadius: 16, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 16 },
+  slot: { backgroundColor: 'rgba(0,0,0,0.28)', borderColor: 'rgba(0,0,0,0.5)', borderTopWidth: 2 },
   stripLast: { marginBottom: 0, borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
   stripRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stripName: { flex: 1, color: 'rgba(255,255,255,0.92)', fontSize: 13.5, fontWeight: '700' },
