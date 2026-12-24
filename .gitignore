@@ -11,3 +11,11 @@ app/modules/*/android/build/
 app/android/local.properties
 app/android/*.keystore
 *.jks
+
+.claude/
+.env*
+*.log
+.idea/
+dist/
+web-build/
+*.tsbuildinfo
