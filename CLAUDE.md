@@ -230,7 +230,7 @@ Things not yet verified on a real phone (as of this writing): Insights Habits, "
 
 ## 13. Releases
 
-Only when the owner asks. Current release: v1.0.1 (v1.0.0 before it); the repo may have more local commits than the latest tag.
+Only when the owner asks. Current release: v1.0.2 (v1.0.1 and v1.0.0 before it); the repo may have more local commits than the latest tag.
 1. Bump the version everywhere: `app/app.json` (`version`, `android.versionCode`), `app/android/app/build.gradle` (`versionCode`, `versionName`), `app/src/about.ts` (`APP_VERSION`), and `README.md` if it mentions it. versionCode must increase.
 2. `npx tsc --noEmit`, then the Gradle build (section 4); install on the phone and sanity-check start-up (a crash on launch has happened twice: nightly alarm, bad config parse).
 3. Commit, push to `origin`, tag `vX.Y.Z`, then `gh release create vX.Y.Z --repo AnonySharma/tally` with the APK renamed `Tally-vX.Y.Z.apk` as the asset (universal, about 91.7 MB) and notes shaped like earlier ones (Added / Changed / Fixed and hardened / Notes). Use the `gh` CLI, never the employer's GitHub.
