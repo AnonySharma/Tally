@@ -28,7 +28,8 @@ Package id `app.tally.spends`. Version lives in four places that must move toget
 ```
 Tally/
   CLAUDE.md            this file
-  README.md            short public description (keep in step with the app)
+  README.md            public page: pitch, screenshots, features, privacy table (keep in step with the app)
+  docs/                README images: hero.png, social-preview.png (upload in repo settings by hand), screenshots/*.png. All made from the web harness with made-up data; never use phone screenshots
   tools/make_icons.py          draws the app icon + adaptive/monochrome/splash into app/assets
   tools/sync_android_icons.py  copies those assets into the committed android res folders
   app/
