@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Keyboard, Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Keyboard, Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PaperTheme, useStyles, type Theme } from '../theme';
 import { Edge } from '../ui';
@@ -19,21 +19,33 @@ export function Sheet({ visible, onClose, onBack, children, tall }: { visible: b
   }, [visible]);
   const room = screenH - kb - insets.top - 8;
   const cap = (h: number) => (kb ? Math.min(h, room) : h);
+  // The backdrop fades in place while the sheet slides up. (The Modal's own "slide" would drag the backdrop up from the bottom with it, leaving the top of the screen undimmed for a moment.)
+  const [mounted, setMounted] = useState(visible);
+  const p = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (visible) { setMounted(true); Animated.timing(p, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }
+    else Animated.timing(p, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => { if (finished) setMounted(false); });
+  }, [visible, p]);
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onBack ?? onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={s.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
-      <PaperTheme>
-        <View style={[s.wrap, { marginBottom: kb }, tall ? { height: cap(screenH * Math.min(0.92, typeof tall === 'number' ? tall : 0.92)) } : { maxHeight: cap(screenH * 0.92) }]}>
-          <Edge top />
-          <View style={[s.sheet, tall ? { flex: 1 } : { flexShrink: 1 }, { paddingBottom: kb ? 12 : 12 + insets.bottom }]}>{children}</View>
-        </View>
-      </PaperTheme>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={onBack ?? onClose} statusBarTranslucent navigationBarTranslucent>
+      <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, { opacity: p }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      </Animated.View>
+      <View style={s.bottom} pointerEvents="box-none">
+        <PaperTheme>
+          <Animated.View style={[s.wrap, { marginBottom: kb, transform: [{ translateY: p.interpolate({ inputRange: [0, 1], outputRange: [screenH, 0] }) }] }, tall ? { height: cap(screenH * Math.min(0.92, typeof tall === 'number' ? tall : 0.92)) } : { maxHeight: cap(screenH * 0.92) }]}>
+            <Edge top />
+            <View style={[s.sheet, tall ? { flex: 1 } : { flexShrink: 1 }, { paddingBottom: kb ? 12 : 12 + insets.bottom }]}>{children}</View>
+          </Animated.View>
+        </PaperTheme>
+      </View>
     </Modal>
   );
 }
 
 const mk = (t: Theme) => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: t.scrim },
+  backdrop: { backgroundColor: t.scrim },
+  bottom: { flex: 1, justifyContent: 'flex-end' },
   wrap: { width: '100%' },
   sheet: { backgroundColor: t.paper, paddingHorizontal: 18, paddingTop: 10 },
 });

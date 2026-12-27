@@ -23,15 +23,16 @@ export const TextInput = forwardRef<React.ComponentRef<typeof RNTextInput>, Text
 
 /* ───────────────────────── paper ─────────────────────────
  * A Slip is a bill lying on the desk: paper colour, a torn bottom edge, and every child reads ink-on-paper colours. */
-const zig = (w: number, h = 8, step = 11) => {
+// Whole teeth only: the width is split into n equal teeth, so both ends land on a valley and no tooth is cut off.
+const zig = (w: number, h = 8, step0 = 11) => {
   let d = `M0 0 L${w} 0 L${w} 1`;
-  const n = Math.ceil(w / step);
+  const n = Math.max(1, Math.round(w / step0)), step = w / n;
   for (let i = n; i > 0; i--) d += ` L${Math.max(0, (i - 0.5) * step)} ${h} L${Math.max(0, (i - 1) * step)} 1`;
   return d + ' Z';
 };
-const zigTop = (w: number, h = 8, step = 11) => {
+const zigTop = (w: number, h = 8, step0 = 11) => {
   let d = `M0 ${h} L${w} ${h} L${w} ${h - 1}`;
-  const n = Math.ceil(w / step);
+  const n = Math.max(1, Math.round(w / step0)), step = w / n;
   for (let i = n; i > 0; i--) d += ` L${Math.max(0, (i - 0.5) * step)} 0 L${Math.max(0, (i - 1) * step)} ${h - 1}`;
   return d + ' Z';
 };
