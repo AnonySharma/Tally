@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, View } from 'react-native';
-import { Archive, BarChart3, Bell, BookOpen, CircleHelp, Eye, EyeOff, FileSpreadsheet, Info, LayoutGrid, Lock as LockIcon, Palette, PiggyBank, Plus, Radio, Repeat, RotateCcw, ShieldCheck, Smartphone, Wallet, type LucideIcon } from 'lucide-react-native';
+import { Archive, BarChart3, Download, Bell, BookOpen, CircleHelp, Eye, EyeOff, FileSpreadsheet, Info, LayoutGrid, Lock as LockIcon, Palette, PiggyBank, Plus, Radio, Repeat, RotateCcw, ShieldCheck, Smartphone, Wallet, type LucideIcon } from 'lucide-react-native';
 import type { Account } from '../../modules/tally-capture/src';
 import * as Tally from '../../modules/tally-capture/src';
 import * as LocalAuth from 'expo-local-authentication';
@@ -18,7 +18,7 @@ import { APP_VERSION } from '../about';
 type Page = 'home' | 'capture' | 'data' | 'help' | 'accounts' | 'nightly' | 'organise' | 'budgets' | 'recurring' | 'guide' | 'about' | 'theme' | 'apps' | 'faq' | 'status';
 type Props = {
   onClose: () => void; onSaveAccounts: (a: Account[]) => void; onReview: (r: Review) => void; onPreview: () => void;
-  accounts: Account[]; onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>;
+  accounts: Account[]; onExport: (kind: 'csv' | 'backup') => string; onIntro: () => void; onInsights: () => void; onRestore: () => Promise<string>; onCheckUpdate: () => Promise<string>;
   /** App asks this before it handles Back: return true when Settings stepped back to the previous page itself. */
   backRef: React.MutableRefObject<(() => boolean) | null>;
 };
@@ -29,12 +29,14 @@ const TITLES: Record<Page, string> = {
 };
 
 /** One scrolling page of labelled sections. Switches sit right on it; only real editors open their own page. */
-export function Settings({ accounts, onClose, onSaveAccounts, onReview, onPreview, onExport, onIntro, onInsights, onRestore, backRef }: Props) {
+export function Settings({ accounts, onClose, onSaveAccounts, onReview, onPreview, onExport, onIntro, onInsights, onRestore, onCheckUpdate, backRef }: Props) {
   const s = useStyles(mk);
   const { config } = useConfig();
   const [stack, setStack] = useState<Page[]>(['home']);
   const page = stack[stack.length - 1];
   const go = (p: Page) => setStack(x => [...x, p]);
+  // An open account inside the Accounts page steps back to its list before the page itself goes back.
+  const accBack = useRef<(() => boolean) | null>(null);
   const back = () => setStack(x => (x.length > 1 ? x.slice(0, -1) : x));
   const [msg, setMsg] = useState('');
   const [sure, setSure] = useState(false);
@@ -45,11 +47,11 @@ export function Settings({ accounts, onClose, onSaveAccounts, onReview, onPrevie
     try { const m = await onRestore(); setMsg(m || 'Restore cancelled'); } catch (e: any) { setMsg(`Restore failed: ${e?.message ?? 'unknown error'}`); }
   };
   // Hardware Back steps to the page before; from the first page App closes Settings.
-  backRef.current = () => { if (stack.length === 1) return false; back(); return true; };
+  backRef.current = () => { if (accBack.current?.()) return true; if (stack.length === 1) return false; back(); return true; };
   useEffect(() => () => { backRef.current = null; }, [backRef]);
   return (
     <View style={s.wrap}>
-      <Header title={TITLES[page]} onBack={() => (stack.length === 1 ? onClose() : back())} />
+      <Header title={TITLES[page]} onBack={() => { if (accBack.current?.()) return; if (stack.length === 1) onClose(); else back(); }} />
       {page === 'home' && (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
           <Slip><StatusRow go={go} /></Slip>
@@ -66,11 +68,11 @@ export function Settings({ accounts, onClose, onSaveAccounts, onReview, onPrevie
       )}
       {page === 'capture' && <ListPage><CaptureList go={go} /></ListPage>}
       {page === 'data' && <ListPage note={msg} err={/failed/.test(msg)}><DataList run={run} restoreTap={restoreTap} sure={sure} /></ListPage>}
-      {page === 'help' && <ListPage><HelpList go={go} /></ListPage>}
+      {page === 'help' && <ListPage><HelpList go={go} onCheckUpdate={onCheckUpdate} /></ListPage>}
       {page === 'accounts' && (
         <Page scroll={false}>
-          <Note>Change a balance to re-base it from now, e.g. after salary lands.</Note>
-          <AccountsEditor accounts={accounts} onSave={a => { onSaveAccounts(a); back(); }} cta="Save" />
+          <Note>Each balance is true from a moment you choose, now by default. Changing it re-bases from then.</Note>
+          <AccountsEditor accounts={accounts} onSave={a => { onSaveAccounts(a); back(); }} cta="Save" backRef={accBack} />
         </Page>
       )}
       {page === 'nightly' && <Nightly review={config.review} onChange={onReview} onPreview={onPreview} />}
@@ -185,6 +187,7 @@ function LookList({ go }: { go: (p: Page) => void }) {
     <View>
       <Row icon={EyeOff} label="Hide balances" sub="Balances are hidden each time you open the app. Tap the eye to show them" right={<Toggle value={config.hideBalances} onChange={on => setConfig({ ...config, hideBalances: on })} label="Hide balances" />} />
       <Row icon={LockIcon} label="App lock" sub={msg || 'Fingerprint, face or phone PIN to open Tally'} right={<Toggle value={config.lock} onChange={setLock} label="App lock" />} />
+      <Row icon={Download} label="Check for updates" sub="Asks GitHub for a newer release when the app opens. Nothing about you is sent. Off by default" right={<Toggle value={config.updateCheck} onChange={on => setConfig({ ...config, updateCheck: on })} label="Check for updates" />} />
       <Row icon={Palette} label="Theme" value={config.theme === 'auto' ? 'Auto' : config.theme === 'dark' ? 'Dark' : 'Light'} onPress={() => go('theme')} last />
     </View>
   );
@@ -200,13 +203,17 @@ function DataList({ run, restoreTap, sure }: { run: (k: 'csv' | 'backup') => voi
   );
 }
 
-function HelpList({ go }: { go: (p: Page) => void }) {
+function HelpList({ go, onCheckUpdate }: { go: (p: Page) => void; onCheckUpdate: () => Promise<string> }) {
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const check = async () => { if (busy) return; setBusy(true); setMsg('Checking GitHub…'); setMsg(await onCheckUpdate()); setBusy(false); };
   return (
     <View>
       <Row icon={BookOpen} label="Setup guide" sub="Step by step: access, apps, tagging" onPress={() => go('guide')} />
       <Row icon={ShieldCheck} label="Check capture status" sub="Is Tally able to see your payments?" onPress={() => go('status')} />
       <Row icon={CircleHelp} label="FAQ and fixes" sub="Missing payments, restricted setting, balances, cards" onPress={() => go('faq')} />
-      <Row icon={Info} label="About and privacy" sub="Version, what is stored, source" onPress={() => go('about')} last />
+      <Row icon={Info} label="About and privacy" sub="Version, what is stored, source" onPress={() => go('about')} />
+      <Row icon={Download} label="Check for updates now" sub={msg || `You have ${APP_VERSION}. Asks GitHub for the latest release`} onPress={check} last />
     </View>
   );
 }

@@ -18,7 +18,6 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": ["android.permission.POST_NOTIFICATIONS"],
-      "blockedPermissions": ["android.permission.INTERNET"],
       "allowBackup": false,
       "predictiveBackGestureEnabled": false
     }

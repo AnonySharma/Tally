@@ -9,7 +9,7 @@ import { ago, rupees } from '../format';
 import { Text } from '../ui';
 
 /** One tagged payment on the desk: icon in its category colour, merchant, category and when, my share on the right. */
-export function PaymentRow({ txn, onPress, onLongPress, selected, when }: { txn: Txn; onPress: (t: Txn) => void; onLongPress?: (t: Txn) => void; selected?: boolean; when?: string }) {
+export function PaymentRow({ txn, onPress, onLongPress, selected, when, route }: { txn: Txn; onPress: (t: Txn) => void; onLongPress?: (t: Txn) => void; selected?: boolean; when?: string; /** "SBI → HDFC" for money moved between my accounts. */ route?: string }) {
   const s = useStyles(mk);
   const t = useTheme();
   const { config } = useConfig();
@@ -27,7 +27,7 @@ export function PaymentRow({ txn, onPress, onLongPress, selected, when }: { txn:
       )}
       <View style={{ flex: 1 }}>
         <Text style={s.merchant} numberOfLines={1}>{txn.merchant}</Text>
-        <Text style={s.meta} numberOfLines={1}>{tagLabel(config, txn)}{txn.group ? ` · ${txn.group}` : ''} · {when ?? ago(txn.ts)}</Text>
+        <Text style={s.meta} numberOfLines={1}>{tagLabel(config, txn)}{txn.group ? ` · ${txn.group}` : ''}{route ? ` · ${route}` : ''} · {when ?? ago(txn.ts)}</Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
         <Text style={s.amt}>{rupees(mine(txn))}</Text>

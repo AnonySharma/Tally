@@ -4,7 +4,7 @@ import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Plus } from 'lucide-react-native';
 import { NoteField } from '../components/NoteField';
-import { suggestion, useConfig } from '../config';
+import { moveTags, suggestion, tagIn, useConfig } from '../config';
 import { AskEvery } from '../components/AskEvery';
 import { TagGrid } from '../components/TagGrid';
 import { AccountRow, GroupToggle } from '../components/AccountRow';
@@ -68,12 +68,16 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
   const [tag, setTag] = useState<string | null>(null);
   const [cats, setCats] = useState(false);
   const [note, setNote] = useState('');
+  /** A money-moves category was picked and there is another account it could have gone to: ask which. */
+  const [moved, setMoved] = useState<string | null>(null);
   const { config, setConfig } = useConfig();
   const suggest = suggestion(config, history, t.merchant);
 
   const pick = (id: string) => {
     if (!account) return Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-    if (group) setTag(id); else onDone(t.id, id, account, t.amount, { note });
+    if (group) setTag(id);
+    else if (accounts.length > 1 && moveTags(config).has(id)) setMoved(id);
+    else onDone(t.id, id, account, t.amount, { note });
   };
 
   // Scrolls when the screen is short or the font is large, so Done and the keypad are never cut off behind the wall.
@@ -86,7 +90,18 @@ function Classifier({ txn: t, accounts, history, onDone }: Omit<Props, 'queue' |
         </Animated.View>
       </View>
 
-      {cats && account ? (
+      {moved && account ? (
+        <>
+          <View style={s.askRow}>
+            <Cap style={[s.label, { marginTop: 12, marginBottom: 0 }]}>{tagIn(config, moved)?.label ?? 'Transfer'}: moved to</Cap>
+            <Pressable onPress={() => setMoved(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to categories"><Text style={s.back}>Back</Text></Pressable>
+          </View>
+          <AccountRow accounts={accounts} exclude={account} value={null} verb="Moved to" highlight onChange={id => onDone(t.id, moved, account, t.amount, { note, to: id })} />
+          <Pressable onPress={() => onDone(t.id, moved, account, t.amount, { note })} style={s.elsewhere} accessibilityRole="button" accessibilityLabel="Not one of my accounts">
+            <Text style={s.elsewhereText}>Not one of my accounts</Text>
+          </Pressable>
+        </>
+      ) : cats && account ? (
         <CategorySplit amount={t.amount} onBack={() => setCats(false)} onDone={parts => onDone(t.id, parts[0].tag, account, t.amount, { note, parts })} />
       ) : tag && account ? (
         <SplitPanel amount={t.amount} onBack={() => setTag(null)} onDone={(share, grp, people) => {
@@ -124,5 +139,8 @@ const mk = (t: Theme) => StyleSheet.create({
   countText: { color: t.onDanger, fontWeight: '700', fontFamily: mono, fontSize: 12, letterSpacing: 1.2 },
   hero: { flex: 1, justifyContent: 'center', minHeight: 120 },
   label: { marginBottom: 6 },
+  back: { color: t.link, fontFamily: mono, fontWeight: '700', fontSize: 12.5, letterSpacing: 1.6, textTransform: 'uppercase' },
+  elsewhere: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 4 },
+  elsewhereText: { color: t.dim, fontWeight: '600', fontSize: 14 },
   askRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 6 },
 });

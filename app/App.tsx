@@ -25,6 +25,9 @@ import { dueRecurring } from './src/recurring';
 import { nudges } from './src/budgets';
 import { ThemeProvider, useTheme } from './src/theme';
 import { AddSheet, EditSheet } from './src/screens/Sheets';
+import { UpdateSheet } from './src/components/UpdateSheet';
+import { isNewer, latestRelease, type Release } from './src/updates';
+import { APP_VERSION } from './src/about';
 
 const NOTIF_PERM = 'android.permission.POST_NOTIFICATIONS';
 const canPostCheck = async () => Platform.OS !== 'android' || Platform.Version < 33 || (await PermissionsAndroid.check(NOTIF_PERM as any));
@@ -85,6 +88,29 @@ function Root() {
     const sub = Linking.addEventListener('url', e => { if (isAdd(e.url)) setWantAdd(true); });
     return () => sub.remove();
   }, []);
+
+  // Update check (opt-in, Settings): asked in the background when the app opens, and again on return after a few hours. Failing quietly is the point.
+  const [update, setUpdate] = useState<Release | null>(null);
+  const lastCheck = React.useRef(0);
+  const cfgRef = React.useRef(config);
+  cfgRef.current = config;
+  const autoCheck = useCallback(() => {
+    if (!cfgRef.current.updateCheck || Date.now() - lastCheck.current < 6 * 3600 * 1000) return;
+    lastCheck.current = Date.now();
+    latestRelease().then(r => { if (typeof r !== 'string' && isNewer(r.version) && r.version !== cfgRef.current.updateSkip) setUpdate(r); });
+  }, []);
+  useEffect(() => {
+    autoCheck();
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') autoCheck(); });
+    return () => sub.remove();
+  }, [autoCheck, config.updateCheck]);
+  const checkNow = async () => {
+    const r = await latestRelease();
+    if (r === 'error') return 'Could not reach GitHub. Check your connection';
+    if (r === 'none') return 'No release found. The project page may not be public yet';
+    if (isNewer(r.version)) { setUpdate(r); return `Tally ${r.version} is available`; }
+    return `You have the latest version, ${APP_VERSION}`;
+  };
 
   // Oldest first: a payment that arrives while one is being tagged joins the end instead of replacing the slip under the finger.
   const queue = useMemo(() => txns.filter(t => !t.tag).sort((a, b) => a.ts - b.ts), [txns]);
@@ -212,7 +238,7 @@ function Root() {
                 {l === 'insights' ? <Insights txns={txns} accounts={accounts} onSettle={settle} onClose={pop} onSummary={() => push('summary')} />
                   : l === 'history' ? <History txns={txns} accounts={accounts} onEdit={setEditing} onDelete={remove} onClose={pop} />
                   : l === 'summary' ? <Summary txns={txns} accounts={accounts} onClose={pop} />
-                  : l === 'settings' ? <Settings backRef={settingsBack} accounts={accounts} onRestore={restore} onIntro={() => push('intro')} onInsights={() => push('insights')} onClose={pop} onSaveAccounts={saveAccounts} onReview={setReview} onPreview={() => push('preview')} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
+                  : l === 'settings' ? <Settings backRef={settingsBack} onCheckUpdate={checkNow} accounts={accounts} onRestore={restore} onIntro={() => push('intro')} onInsights={() => push('insights')} onClose={pop} onSaveAccounts={saveAccounts} onReview={setReview} onPreview={() => push('preview')} onExport={k => (k === 'csv' ? exportCsv(txns, accounts, config) : exportBackup(txns, accounts, config))} />
                   : l === 'preview' ? <Nightly preview onBalance={setBalance} today={today} txns={txns} accounts={accounts} onEdit={setEditing} onAdd={() => openAdd()} onDone={pop} />
                   : <Intro onDone={endIntro} firstRun={false} act={introAct} />}
               </Layer>
@@ -220,15 +246,16 @@ function Root() {
           </>
         )}
       </View>
+      <UpdateSheet release={setupDone && !wall && (!config.lock || unlocked) ? update : null} onLater={() => setUpdate(null)} onSkip={() => { if (update) updateConfig({ ...config, updateSkip: update.version }); setUpdate(null); }} />
       <AddSheet visible={adding} preset={addSection} accounts={accounts} history={txns} onClose={() => setAdding(false)}
-        onSave={(amount, tag, account, share, x, merchant) => {
-          Tally.addManual(amount, tag, account, share, x, merchant);
+        onSave={(amount, tag, account, share, x, merchant, ts) => {
+          Tally.addManual(amount, tag, account, share, x, merchant, ts);
           const all = Tally.listTxns(); setTxns(all); setAdding(false);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
           afterTag(all, tag, share);
         }} />
       <EditSheet txn={editing} accounts={accounts} onClose={() => setEditing(null)}
-        onPick={(t, account, note, refund, keep) => { if (editing) finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group, parts: keep ? editing.parts : undefined }, refund, keep || editing.tag === t); setEditing(null); }} />
+        onPick={(t, account, note, refund, keep, ts, title, to) => { if (editing) { const nm = title.trim(); if ((ts && ts !== editing.ts) || (nm && nm !== editing.merchant)) Tally.patchTxn(editing.id, { ...(ts && ts !== editing.ts ? { ts } : {}), ...(nm && nm !== editing.merchant ? { merchant: nm } : {}) }); finish(editing.id, t, account, editing.share ?? editing.amount, { note, group: editing.group, parts: keep ? editing.parts : undefined, ...(to !== (editing.to ?? null) ? { to } : {}) }, refund, keep || editing.tag === t); } setEditing(null); }} />
     </Shell>
     </ConfigCtx.Provider>
     </ThemeProvider>

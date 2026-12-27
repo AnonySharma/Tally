@@ -11,12 +11,12 @@ const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.g
 /** One row per payment, oldest first. Opens cleanly in Sheets/Excel. */
 export function toCsv(txns: Txn[], accounts: Account[], config: Config): string {
   const acct = new Map(accounts.map(a => [a.id, a.name]));
-  const head = ['date', 'time', 'amount', 'your_share', 'merchant', 'category', 'category_split', 'paid_from', 'group', 'note', 'app', 'source', 'ref', 'balance_after'];
+  const head = ['date', 'time', 'amount', 'your_share', 'merchant', 'category', 'category_split', 'paid_from', 'to_account', 'group', 'note', 'app', 'source', 'ref', 'balance_after'];
   const after = balanceTimeline(accounts, txns);
   const rows = [...txns].sort((a, b) => a.ts - b.ts).map(t => {
     const d = new Date(t.ts);
     return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`, t.amount, mine(t),
-      t.merchant, t.tag ? tagLabel(config, t) : '', t.parts && t.parts.length > 1 ? t.parts.map(p => `${tagIn(config, p.tag)?.label ?? p.tag} ${p.amount}`).join(' + ') : '', t.account ? acct.get(t.account) ?? '' : '', t.group, t.note, t.app, t.source, t.ref, after.get(t.id) ?? ''].map(q).join(',');
+      t.merchant, t.tag ? tagLabel(config, t) : '', t.parts && t.parts.length > 1 ? t.parts.map(p => `${tagIn(config, p.tag)?.label ?? p.tag} ${p.amount}`).join(' + ') : '', t.account ? acct.get(t.account) ?? '' : '', t.to ? acct.get(t.to) ?? '' : '', t.group, t.note, t.app, t.source, t.ref, after.get(t.id) ?? ''].map(q).join(',');
   });
   return '\uFEFF' + [head.join(','), ...rows].join('\r\n');
 }

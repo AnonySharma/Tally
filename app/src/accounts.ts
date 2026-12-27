@@ -16,11 +16,24 @@ export const spend = (t: Txn, skip?: Set<string>) => (!skip || !t.tag ? mine(t) 
 /** What it took out of the account: the full amount, less refunds and less friends' repaid part of a group bill. */
 export const debit = (t: Txn) => t.amount - (t.refund ?? 0) - (t.settled ? t.amount - (t.share ?? t.amount) : 0);
 
+/** What a transfer put into its destination account: the amount, less any of it that came back. */
+export const credit = (t: Txn) => t.amount - (t.refund ?? 0);
+/** Whether this payment moved money into the account `a` (a transfer to it from another of mine). */
+export const into = (a: Account, t: Txn) => !!t.to && t.to === a.id && t.account !== a.id;
+/** "SBI → HDFC" for a transfer with a known destination, else empty. */
+export const routeOf = (t: Txn, accounts: Account[]) => {
+  const from = accounts.find(a => a.id === t.account), to = accounts.find(a => a.id === t.to);
+  return from && to && from.id !== to.id ? `${from.name} → ${to.name}` : undefined;
+};
 export const balanceOf = (a: Account, txns: Txn[]) =>
-  a.base - txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + debit(t), 0);
+  a.base - txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + debit(t), 0)
+  + txns.filter(t => into(a, t) && t.ts > a.asOf).reduce((s, t) => s + credit(t), 0);
 
 export const ACCOUNT_ICON_IDS = ['bank', 'card', 'cash', 'wallet', 'savings', 'invest'] as const;
 export const iconOfKind = (k: AccountKind): string => (k === 'cash' ? 'cash' : k === 'card' ? 'card' : 'bank');
+/** What a card owes right now: what it owed when its balance was last set (`base`), plus what was put on it since, less what was paid into it. */
+export const owed = (a: Account, txns: Txn[]) =>
+  Math.max(0, a.base + txns.filter(t => t.account === a.id && t.ts > a.asOf).reduce((s, t) => s + debit(t), 0) - txns.filter(t => into(a, t) && t.ts > a.asOf).reduce((s, t) => s + credit(t), 0));
 export const isCard = (a: Account) => a.kind === 'card';
 /** Money actually held: banks and cash. A card's spending is owed later, so it never lowers a balance. */
 export const liquid = (accounts: Account[], txns: Txn[]) => accounts.filter(a => !isCard(a)).reduce((n, a) => n + balanceOf(a, txns), 0);
@@ -33,7 +46,7 @@ export function cycleStart(day: number, now: number): number {
   const here = on(d.getFullYear(), d.getMonth());
   return here <= now ? here : on(d.getFullYear(), d.getMonth() - 1);
 }
-/** What was put on a card since its statement cycle began: `debit`, so refunds come off. */
+/** What was put on a card since its statement cycle began: `debit`, so refunds come off. Payments into the card don't count here (they pay off what is owed, which may be an older cycle): see `owed`. */
 export const cycleSpend = (a: Account, txns: Txn[], now: number) => {
   const from = cycleStart(a.cycle ?? 1, now);
   return txns.filter(t => t.account === a.id && t.ts >= from && t.ts <= now).reduce((s, t) => s + debit(t), 0);
@@ -51,7 +64,7 @@ export function safePerDay(payday: number, accounts: Account[], txns: Txn[], now
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const next = at(d.getMonth()) > today ? at(d.getMonth()) : at(d.getMonth() + 1);
   const days = Math.max(1, Math.round((next - today) / 86400000));
-  const due = accounts.filter(isCard).reduce((n, a) => n + cycleSpend(a, txns, now), 0);
+  const due = accounts.filter(isCard).reduce((n, a) => n + owed(a, txns), 0);
   const free = liquid(accounts, txns) - due;
   return { perDay: Math.max(0, Math.floor(free / days)), days, free, due };
 }
@@ -66,13 +79,14 @@ export function balanceTimeline(accounts: Account[], txns: Txn[]): Map<string, n
   for (const a of accounts) {
     const cps = [...(a.marks ?? []), { ts: a.asOf, base: a.base }].sort((x, y) => x.ts - y.ts);
     let i = -1, run = 0;
-    for (const t of txns.filter(x => x.account === a.id).sort((x, y) => x.ts - y.ts || (x.id < y.id ? -1 : 1))) {
+    for (const t of txns.filter(x => x.account === a.id || into(a, x)).sort((x, y) => x.ts - y.ts || (x.id < y.id ? -1 : 1))) {
       let j = i;
       while (j + 1 < cps.length && cps[j + 1].ts < t.ts) j++;
       if (j < 0) continue;
       if (j !== i) { i = j; run = 0; }
-      run += debit(t);
-      out.set(t.id, round2(cps[i].base - run));
+      run += t.account === a.id ? debit(t) : -credit(t);
+      // A card's base is what it owed, so what it owes goes up with spending; a bank's balance goes down.
+      if (t.account === a.id) out.set(t.id, round2(isCard(a) ? Math.max(0, cps[i].base + run) : cps[i].base - run));
     }
   }
   return out;

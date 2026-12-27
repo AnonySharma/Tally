@@ -8,7 +8,7 @@ An Android app that catches every UPI payment from your notifications and will n
 Everything stays on your phone.
 
 ![Android](https://img.shields.io/badge/Android-native-3DDC84?logo=android&logoColor=white)
-![No internet permission](https://img.shields.io/badge/internet%20permission-none-e8b84b)
+![Internet: update check only](https://img.shields.io/badge/internet-update%20check%20only-e8b84b)
 ![Stack](https://img.shields.io/badge/Expo%20SDK%2058-Kotlin%20module-1c1c1c)
 
 <img src="docs/hero.png" alt="Tally screens: home wallet, an account card pulled out, the tagging queue, insights and the light theme" width="100%">
@@ -19,7 +19,7 @@ Everything stays on your phone.
 
 - **It catches the small ones.** Chai, auto fare, a recharge: UPI payments under a threshold often send no SMS. Tally reads the UPI and bank notifications instead, so they are caught too.
 - **It makes you tag them.** A full-screen queue asks which account paid and what it was for. There is no way around it, and that is the point. A tally you can skip is not a tally.
-- **It stays on your phone.** No account, no cloud, no analytics, and no internet permission at all. Only the amount, merchant, app and time are saved from a notification. The text is thrown away.
+- **It stays on your phone.** No account, no cloud, no analytics, and no network use except an optional update check (off by default) that only asks GitHub for the latest release (and, if you tap Update, downloads that release file and checks its SHA-256 before Android installs it). Only the amount, merchant, app and time are saved from a notification. The text is thrown away.
 - **It looks like a receipt.** Slips with torn edges, dotted leaders, mono figures, an "ALL TAGGED" stamp and a wallet of account cards. Four ink strokes struck through by a gold line: a tally of five.
 
 ## A look around
@@ -59,7 +59,7 @@ Everything stays on your phone.
 
 **Know**
 - Balances per account (banks, cash and credit cards), updated as you tag. Re-set a balance any time.
-- Credit cards with a statement day, a limit and an optional goal.
+- Credit cards with what they owe, a statement day, a limit and an optional goal.
 - Insights by section and category, repeat-charge detection, late-night and micro-spend habits, and a month bill.
 - Monthly budgets by category and section with a nudge at 80%, recurring payments, refunds, and a rough "safe per day".
 
@@ -71,7 +71,8 @@ Everything stays on your phone.
 
 | | |
 |---|---|
-| Internet permission | None. It is removed from the manifest. |
+| Internet permission | Declared for one thing: the optional update check (off by default, a plain GET to the GitHub releases API with nothing from your phone in it). Needs the repo to be public. |
+| Install permission | `REQUEST_INSTALL_PACKAGES`, only so the Update button can hand the downloaded release to Android's installer. Android still asks you to allow it and to confirm every install. |
 | Account, sign-in, cloud, analytics | None. |
 | Android backup and device transfer | Off. |
 | What is saved from a notification | Amount, merchant, app and time. The text is discarded. |

@@ -8,15 +8,15 @@ import { useStyles, useTheme, type Theme } from '../theme';
 import { Text } from '../ui';
 
 /** "Paid from" chips. Nothing is pre-selected when the app has no history, so the first payment forces a choice. */
-export function AccountRow({ accounts, value, onChange, highlight }: { accounts: Account[]; value: string | null; onChange: (id: string) => void; highlight?: boolean }) {
+export function AccountRow({ accounts, value, onChange, highlight, exclude, verb = 'Paid from' }: { accounts: Account[]; value: string | null; onChange: (id: string) => void; highlight?: boolean; /** Left out of the list (the account the money left, when picking where it went). */ exclude?: string | null; verb?: string }) {
   const s = useStyles(mk);
   const t = useTheme();
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row} style={{ flexGrow: 0 }}>
-      {accounts.map(a => {
+      {accounts.filter(a => a.id !== exclude).map(a => {
         const on = a.id === value, Icon = iconOf(a) ?? (a.kind === 'cash' ? Wallet : a.kind === 'card' ? CreditCard : Landmark);
         return (
-          <Pressable key={a.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Paid from ${a.name}`}
+          <Pressable key={a.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${verb} ${a.name}`}
             onPress={() => { Haptics.selectionAsync().catch(() => {}); onChange(a.id); }}
             style={[s.chip, on && s.chipOn, !value && highlight && s.chipNudge]}>
             <Icon size={16} color={on ? t.onBtn : t.text} strokeWidth={2.2} />

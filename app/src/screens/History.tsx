@@ -3,7 +3,7 @@ import { BackHandler, FlatList, Pressable, ScrollView, StyleSheet, View } from '
 import { Search, SlidersHorizontal, X } from 'lucide-react-native';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { PaymentRow } from '../components/PaymentRow';
-import { mine } from '../accounts';
+import { mine, routeOf } from '../accounts';
 import { useConfig } from '../config';
 import { activeFilters, byDay, filterTxns, NO_FILTERS, type Filters, type HistoryPeriod } from '../history';
 import { rupees } from '../format';
@@ -116,7 +116,7 @@ export function History({ txns, accounts, onClose, onEdit, onDelete }: { txns: T
         extraData={sel}
         renderItem={({ item }) => item.type === 'day'
           ? <View style={s.day}><Cap>{item.label}</Cap><Text style={s.dayTotal}>{rupees(item.total)}</Text></View>
-          : <PaymentRow txn={item.txn} onPress={sel ? x => toggle(x.id) : onEdit} onLongPress={x => toggle(x.id)} selected={sel ? sel.has(item.txn.id) : undefined} when={new Date(item.txn.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} />}
+          : <PaymentRow txn={item.txn} onPress={sel ? x => toggle(x.id) : onEdit} onLongPress={x => toggle(x.id)} selected={sel ? sel.has(item.txn.id) : undefined} route={routeOf(item.txn, accounts)} when={new Date(item.txn.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} />}
         ListEmptyComponent={
           <View style={s.empty}>
             <Text style={s.emptyText}>{txns.some(x => x.tag) ? 'No payments match.' : 'No tagged payments yet. They show up here once you tag them.'}</Text>

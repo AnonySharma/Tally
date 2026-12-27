@@ -80,6 +80,10 @@ class TallyCaptureModule : Module() {
     Function("hasAccess") { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
     Function("openAccessSettings") { launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     /** Sideloaded apps must be allowed "restricted settings" here before Android lets the user enable access. */
+    /** In-app update: download a release APK (this project's GitHub only), check its SHA-256, then open Android's installer. */
+    Function("apkStart") { url: String, sha: String -> ApkUpdater.start(ctx, url, sha) }
+    AsyncFunction("apkProgress") { ApkUpdater.progress(ctx) }
+    Function("apkInstall") { ApkUpdater.install(ctx) }
     Function("openAppInfo") { launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }
   }
 }

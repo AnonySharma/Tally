@@ -323,7 +323,7 @@ function GuideSteps() {
 }
 
 /* ───────────── about ───────────── */
-const FACTS = ['Works fully offline. This build has no internet permission.', 'Everything is stored in the app on this phone only. No account, no cloud, no analytics, no backup to Google.', 'Only amount, merchant, app and time are saved from a notification. The text itself is thrown away.', 'Files leave the phone only when you export them.'];
+const FACTS = ['Works offline. The one network use is an optional update check, off until you switch it on. It only asks GitHub for the latest release and sends nothing from your phone. Tapping Update downloads that release file and checks it before Android installs it.', 'Everything is stored in the app on this phone only. No account, no cloud, no analytics, no backup to Google.', 'Only amount, merchant, app and time are saved from a notification. The text itself is thrown away.', 'Files leave the phone only when you export them.'];
 
 export function About({ onIntro }: { onIntro: () => void }) {
   return (

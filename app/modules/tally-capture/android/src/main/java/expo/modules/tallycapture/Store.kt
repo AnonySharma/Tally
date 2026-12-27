@@ -137,7 +137,7 @@ object Store {
     return false
   }
 
-  /** Sets refund / settled on one payment (the only fields that change after tagging). */
+  /** Sets refund / settled / to (where a transfer went) / merchant (the title) / ts (the date it happened, never in the future) on one payment: the fields that can change after tagging. */
   @Synchronized fun patch(c: Context, id: String, json: String): Boolean {
     val p = JSONObject(json)
     val all = read(c)
@@ -146,6 +146,12 @@ object Store {
       if (t.optString("id") == id) {
         if (p.has("refund")) t.put("refund", p.getDouble("refund").coerceIn(0.0, t.optDouble("amount", 0.0)))
         if (p.has("settled")) t.put("settled", p.getBoolean("settled"))
+        if (p.has("merchant")) p.optString("merchant").trim().take(40).takeIf { it.isNotEmpty() }?.let { t.put("merchant", it) }
+        if (p.has("to")) {
+          val v = if (p.isNull("to")) "" else p.optString("to")
+          if (v.isNotBlank() && v != t.optString("account")) t.put("to", v) else t.remove("to")
+        }
+        if (p.has("ts")) t.put("ts", p.getLong("ts").coerceIn(1L, System.currentTimeMillis()))
         write(c, all); changed(c); return true
       }
     }
@@ -209,6 +215,7 @@ object Store {
     if (o.has("settled")) t.put("settled", o.optBoolean("settled"))
     cleanParts(o.optJSONArray("parts"), amount)?.let { t.put("parts", it) }
     str("ref").let { if (it != JSONObject.NULL) t.put("ref", it) }
+    str("to").let { if (it != JSONObject.NULL && it != t.opt("account")) t.put("to", it) }
     return t
   }
 

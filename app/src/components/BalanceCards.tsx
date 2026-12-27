@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics';
 import type { Account, Txn } from '../../modules/tally-capture/src';
 import { LinearGradient } from 'expo-linear-gradient';
 import { iconOf } from './AccountIcon';
-import { balanceOf, bankStyle, cycleSpend, isCard, liquid, safePerDay } from '../accounts';
+import { balanceOf, bankStyle, cycleSpend, isCard, liquid, owed, safePerDay } from '../accounts';
 import { useConfig } from '../config';
 import { rupees } from '../format';
 import { mono, useStyles, useTheme, type Theme } from '../theme';
@@ -138,9 +138,9 @@ const PEEK = 40;
 const STRIP = PEEK + 14;
 const SOFT = 'rgba(255,255,255,0.72)';
 
-/** What an account shows on its card: money held, or this cycle's spend for a credit card. */
-const figureOf = (a: Account, txns: Txn[]) => (isCard(a) ? cycleSpend(a, txns, Date.now()) : balanceOf(a, txns));
-const kindLabel = (a: Account) => (a.kind === 'cash' ? 'CASH' : isCard(a) ? 'CREDIT CARD · THIS CYCLE' : 'BANK ACCOUNT');
+/** What an account shows on its card: money held, or what is owed for a credit card. */
+const figureOf = (a: Account, txns: Txn[]) => (isCard(a) ? owed(a, txns) : balanceOf(a, txns));
+const kindLabel = (a: Account) => (a.kind === 'cash' ? 'CASH' : isCard(a) ? 'CREDIT CARD · OWED' : 'BANK ACCOUNT');
 
 /**
  * Accounts as cards in a wallet: they keep their order, each showing a strip with its amount. Tapping one lifts it out of the
@@ -203,7 +203,7 @@ function Stack({ accounts, txns, shownOf, onEye, onUpdate }: { accounts: Account
       {opened && open && (
         <Popup at={open.at} onClose={() => setOpen(null)}
           front={open.front.map(f => { const a = accounts.find(x => x.id === f.id)!; return { ...f, a, last: a.id === accounts[accounts.length - 1].id, shown: shownOf(a.id), bal: figureOf(a, txns) }; })}>
-          <Face a={opened} bal={figureOf(opened, txns)} shown={shownOf(opened.id)} onEye={() => onEye(opened.id)} onUpdate={onUpdate} />
+          <Face a={opened} bal={figureOf(opened, txns)} cyc={isCard(opened) ? cycleSpend(opened, txns, Date.now()) : 0} shown={shownOf(opened.id)} onEye={() => onEye(opened.id)} onUpdate={onUpdate} />
         </Popup>
       )}
     </View>
@@ -271,7 +271,7 @@ function Popup({ at, front, onClose, children }: { at: Rect; front: (Rect & { id
   );
 }
 
-function Face({ a, bal, shown, onEye, onUpdate }: { a: Account; bal: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate'] }) {
+function Face({ a, bal, cyc, shown, onEye, onUpdate }: { a: Account; bal: number; /** A card's spend this statement cycle (for its limit and goal). */ cyc: number; shown: boolean; onEye: () => void; onUpdate: Props['onUpdate'] }) {
   const s = useStyles(mk);
   const card = isCard(a);
   const Icon = iconOf(a);
@@ -292,12 +292,13 @@ function Face({ a, bal, shown, onEye, onUpdate }: { a: Account; bal: number; sho
         <View style={s.faceTop}>
           {Icon && <View style={s.faceIcon}><Icon size={18} color="#fff" strokeWidth={2} /></View>}
           <Text style={s.faceKind} numberOfLines={1}>{kindLabel(a)}</Text>
-          {!editing && <EyeToggle shown={shown} onPress={onEye} label={shown ? `Hide ${a.name} ${card ? 'spend' : 'balance'}` : `Show ${a.name} ${card ? 'spend' : 'balance'}`} tint={{ on: '#fff', off: SOFT }} />}
+          {!editing && <EyeToggle shown={shown} onPress={onEye} label={shown ? `Hide ${a.name} ${card ? 'amount owed' : 'balance'}` : `Show ${a.name} ${card ? 'amount owed' : 'balance'}`} tint={{ on: '#fff', off: SOFT }} />}
         </View>
-        {card && shown && !!(a.cap || a.goal) && (
+        {card && shown && (
           <View style={{ marginTop: 4 }}>
-            {!!a.cap && <Meter label="Card limit" value={bal} of={a.cap} over={bal >= a.cap} />}
-            {!!a.goal && <Meter label="Goal" value={bal} of={a.goal} />}
+            {!!a.cap && <Meter label="Card limit" value={cyc} of={a.cap} over={cyc >= a.cap} />}
+            {!!a.goal && <Meter label="Goal" value={cyc} of={a.goal} />}
+            <Text style={[s.meterText, { marginTop: 6 }]}>Spent this cycle · {rupees(cyc)}</Text>
           </View>
         )}
         <View style={s.faceBottom}>
@@ -305,13 +306,13 @@ function Face({ a, bal, shown, onEye, onUpdate }: { a: Account; bal: number; sho
           {editing ? (
             <View style={s.editRow}>
               <Text style={s.faceRs}>₹</Text>
-              <TextInput value={text} onChangeText={setText} autoFocus keyboardType="decimal-pad" selectTextOnFocus onSubmitEditing={save} placeholder="New balance" placeholderTextColor="rgba(255,255,255,0.6)" style={s.faceInput} accessibilityLabel={`${a.name} balance`} />
+              <TextInput value={text} onChangeText={setText} autoFocus keyboardType="decimal-pad" selectTextOnFocus onSubmitEditing={save} placeholder={card ? "Owed now" : "New balance"} placeholderTextColor="rgba(255,255,255,0.6)" style={s.faceInput} accessibilityLabel={`${a.name} balance`} />
               <Pressable onPress={save} style={[s.ibtn, { backgroundColor: '#fff' }]} accessibilityLabel="Save balance"><Check size={18} color="#111" strokeWidth={3} /></Pressable>
               <Pressable onPress={() => setEditing(false)} style={s.ibtn} accessibilityLabel="Cancel"><X size={18} color="#fff" /></Pressable>
             </View>
           ) : (
-            <Pressable onPress={card ? undefined : open} disabled={card} style={s.faceBal} accessibilityRole={card ? 'text' : 'button'}
-              accessibilityLabel={card ? (shown ? `${a.name} spent ${rupees(bal)} this cycle` : `${a.name} spend hidden`) : shown ? `${a.name} balance ${rupees(bal)}. Tap to change` : `${a.name} balance hidden. Tap to change`}>
+            <Pressable onPress={open} style={s.faceBal} accessibilityRole="button"
+              accessibilityLabel={card ? (shown ? `${a.name} owes ${rupees(bal)}. Tap to change` : `${a.name} amount owed hidden. Tap to change`) : shown ? `${a.name} balance ${rupees(bal)}. Tap to change` : `${a.name} balance hidden. Tap to change`}>
               <Figure shown={shown} text={rupees(bal)} style={[s.faceAmt, shown && !card && bal < 0 && { color: '#ffb4a8' }]} numberOfLines={1} adjustsFontSizeToFit />
             </Pressable>
           )}
